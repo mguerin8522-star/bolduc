@@ -1,6 +1,8 @@
 import { type Context, Hono } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
-import type { Account, Gift, Group, Home, Item, Member, PersonList, ReservableItem } from '../shared/types.ts';
+import type {
+  Account, Gift, Group, Home, Item, Member, MyItem, PersonList, ReservableItem, Reservation,
+} from '../shared/types.ts';
 import { PAPER_COUNT } from '../shared/types.ts';
 import {
   type Body, UserError, nameKey, readBirthday, readCode, readGroupName, readItem, readName, readPaper,
@@ -17,11 +19,21 @@ type PersonRow = {
 };
 type ItemRow = { id: string; title: string; url: string | null; price_cents: number | null; note: string | null };
 type GroupRow = { id: string; name: string; owner_id: string; invite_token: string };
+type GiverRow = {
+  item_id: string; person_id: string; name: string; paper: number; shared: number; given_at: number | null;
+};
+type Seen = Omit<Item, 'id'> & { removed: number; received: number };
 type AppEnv = { Variables: { me: PersonRow } };
 type Ctx = Context<AppEnv>;
 
 const PERSON = 'id, name, code_hash, paper, birthday, is_admin';
 const ITEM = 'i.id, i.title, i.url, i.price_cents, i.note';
+const GIVER = 'r.item_id, r.person_id, g.name, g.paper, r.shared, r.given_at';
+/** L'état d'une idée, gardé avec la réservation pour repérer ce qui change ensuite. */
+const SNAPSHOT = `json_object(
+  'title', i.title, 'url', i.url, 'priceCents', i.price_cents, 'note', i.note,
+  'removed', i.removed_at IS NOT NULL, 'received', i.received_at IS NOT NULL
+)`;
 
 const toItem = (row: ItemRow): Item => ({
   id: row.id, title: row.title, url: row.url, priceCents: row.price_cents, note: row.note,
@@ -134,10 +146,10 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string) {
       if (heir) run('UPDATE groups SET owner_id = ? WHERE id = ?', heir.person_id, group.id);
       else run('DELETE FROM groups WHERE id = ?', group.id);
     }
-    // Libère les réservations entre personnes qui ne se voient plus.
+    // Libère les réservations entre personnes qui ne se voient plus. Un cadeau déjà offert le reste.
     run(
       `DELETE FROM reservations
-       WHERE (person_id = ? OR item_id IN (SELECT id FROM items WHERE person_id = ?))
+       WHERE given_at IS NULL AND (person_id = ? OR item_id IN (SELECT id FROM items WHERE person_id = ?))
          AND NOT EXISTS (
            SELECT 1 FROM items i
            JOIN memberships owner ON owner.person_id = i.person_id
@@ -170,12 +182,73 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string) {
 
   /** L'idée d'une autre personne, si on a le droit de la voir. */
   const visibleItem = (itemId: string, viewerId: string) => {
-    const item = one<{ person_id: string; removed_at: number | null }>('SELECT person_id, removed_at FROM items WHERE id = ?', itemId);
+    const item = one<{ person_id: string; removed_at: number | null; received_at: number | null }>(
+      'SELECT person_id, removed_at, received_at FROM items WHERE id = ?', itemId,
+    );
     if (!item || item.person_id === viewerId || !shareGroup(viewerId, item.person_id)) {
       throw new UserError(404, "Cette idée n'existe plus.");
     }
     return item;
   };
+
+  /** Les réservations de chaque idée, vues par quelqu'un : un prénom n'apparaît que si on partage un groupe. */
+  function seenBy(viewerId: string, rows: GiverRow[]) {
+    const known = new Map<string, boolean>([[viewerId, true]]);
+    const knows = (id: string) => {
+      if (!known.has(id)) known.set(id, shareGroup(viewerId, id));
+      return known.get(id)!;
+    };
+    const byItem = new Map<string, GiverRow[]>();
+    for (const row of rows) byItem.set(row.item_id, [...(byItem.get(row.item_id) ?? []), row]);
+    return new Map([...byItem].map(([itemId, givers]): [string, Reservation] => {
+      const others = givers.filter((giver) => giver.person_id !== viewerId);
+      const visible = others.filter((giver) => knows(giver.person_id));
+      const mine = givers.find((giver) => giver.person_id === viewerId);
+      const first = mine ?? visible[0];
+      return [itemId, {
+        mine: !!mine,
+        shared: !!givers[0].shared,
+        given: givers.some((giver) => giver.given_at !== null),
+        by: first ? { name: first.name, paper: first.paper } : null,
+        others: visible.map((giver) => giver.name),
+        hidden: others.length - visible.length,
+      }];
+    }));
+  }
+
+  /** Ce que quelqu'un offre. Ne dit jamais rien de ce qu'il va recevoir. */
+  function giftsOf(personId: string): Gift[] {
+    const rows = all<ItemRow & {
+      removed_at: number | null; received_at: number | null; seen: string;
+      person_id: string; person_name: string; person_paper: number;
+    }>(
+      `SELECT ${ITEM}, i.removed_at, i.received_at, r.seen, p.id AS person_id, p.name AS person_name, p.paper AS person_paper
+       FROM reservations r JOIN items i ON i.id = r.item_id JOIN people p ON p.id = i.person_id
+       WHERE r.person_id = ?1 AND EXISTS (
+         SELECT 1 FROM memberships x JOIN memberships y ON y.group_id = x.group_id
+         WHERE x.person_id = ?1 AND y.person_id = i.person_id
+       ) ORDER BY p.name_key, r.created_at`, personId,
+    );
+    const reservations = seenBy(personId, all<GiverRow>(
+      `SELECT ${GIVER} FROM reservations r JOIN people g ON g.id = r.person_id
+       WHERE r.item_id IN (SELECT item_id FROM reservations WHERE person_id = ?) ORDER BY r.created_at, r.rowid`, personId,
+    ));
+    return rows.map((row) => {
+      const item = toItem(row);
+      const { removed: sawRemoved, received: sawReceived, ...before } = JSON.parse(row.seen) as Seen;
+      const changed = (['title', 'url', 'priceCents', 'note'] as const).some((key) => before[key] !== item[key]);
+      const removed = row.removed_at !== null;
+      const received = row.received_at !== null;
+      const reservation = reservations.get(row.id)!;
+      return {
+        ...item,
+        person: { id: row.person_id, name: row.person_name, paper: row.person_paper },
+        reservation, removed, received,
+        before: changed ? before : null,
+        unseen: !reservation.given && (changed || (removed && !sawRemoved) || (received && !sawReceived)),
+      };
+    });
+  }
 
   // --- Application ---------------------------------------------------------
 
@@ -208,7 +281,10 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string) {
 
   app.get('/home', async (c) => {
     const me = await currentPerson(c);
-    if (me) return c.json<Home>({ state: 'in', me: toMe(me), groups: groupsOf(me.id) });
+    if (me) {
+      const alerts = giftsOf(me.id).filter((gift) => gift.unseen).length;
+      return c.json<Home>({ state: 'in', me: toMe(me), groups: groupsOf(me.id), alerts });
+    }
     const started = one('SELECT 1 AS ok FROM people LIMIT 1');
     return c.json<Home>({ state: started ? 'out' : 'setup' });
   });
@@ -314,9 +390,9 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string) {
       ownerId: group.owner_id,
       ...(group.owner_id === personId ? { inviteToken: group.invite_token } : {}),
       members: all<{ id: string; name: string; paper: number; birthday: string | null; ideas: number; taken: number }>(
-        `SELECT p.id, p.name, p.paper, p.birthday, COUNT(i.id) AS ideas, COUNT(r.item_id) AS taken
+        `SELECT p.id, p.name, p.paper, p.birthday, COUNT(DISTINCT i.id) AS ideas, COUNT(DISTINCT r.item_id) AS taken
          FROM memberships m JOIN people p ON p.id = m.person_id
-         LEFT JOIN items i ON i.person_id = p.id AND i.removed_at IS NULL
+         LEFT JOIN items i ON i.person_id = p.id AND i.removed_at IS NULL AND i.received_at IS NULL
          LEFT JOIN reservations r ON r.item_id = i.id
          WHERE m.group_id = ? GROUP BY p.id ORDER BY p.name_key`, group.id,
       ).map(({ taken, ...member }): Member =>
@@ -354,9 +430,10 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string) {
   // --- Ma liste ------------------------------------------------------------
 
   app.get('/items', (c) =>
-    c.json(all<ItemRow>(
-      `SELECT ${ITEM} FROM items i WHERE i.person_id = ? AND i.removed_at IS NULL ORDER BY i.created_at DESC, i.rowid DESC`, c.get('me').id,
-    ).map(toItem)));
+    c.json(all<ItemRow & { received_at: number | null }>(
+      `SELECT ${ITEM}, i.received_at FROM items i WHERE i.person_id = ? AND i.removed_at IS NULL
+       ORDER BY i.received_at DESC, i.created_at DESC, i.rowid DESC`, c.get('me').id,
+    ).map((row): MyItem => ({ ...toItem(row), received: row.received_at !== null }))));
 
   app.post('/items', async (c) => {
     const item = readItem(await readBody(c));
@@ -400,6 +477,21 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string) {
     return c.json({ ok: true });
   });
 
+  // Reçu : l'idée quitte la liste, sans rien dire de qui l'avait réservée ni même si elle l'était.
+  app.post('/items/:id/received', (c) => {
+    const id = c.req.param('id');
+    assertMine(c, id);
+    run('UPDATE items SET received_at = ? WHERE id = ? AND received_at IS NULL', Date.now(), id);
+    return c.json({ ok: true });
+  });
+
+  app.delete('/items/:id/received', (c) => {
+    const id = c.req.param('id');
+    assertMine(c, id);
+    run('UPDATE items SET received_at = NULL WHERE id = ?', id);
+    return c.json({ ok: true });
+  });
+
   // --- Les listes des autres -----------------------------------------------
 
   app.get('/people/:id', (c) => {
@@ -409,27 +501,39 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string) {
     // Sa propre liste passe par /items, qui ne contient aucune réservation.
     if (!person || id === me.id || !shareGroup(me.id, id)) throw new UserError(404, "Cette liste n'est pas visible.");
 
-    const rows = all<ItemRow & { giver_id: string | null; giver_name: string | null; giver_paper: number | null }>(
-      `SELECT ${ITEM}, r.person_id AS giver_id, g.name AS giver_name, g.paper AS giver_paper
-       FROM items i LEFT JOIN reservations r ON r.item_id = i.id LEFT JOIN people g ON g.id = r.person_id
-       WHERE i.person_id = ? AND i.removed_at IS NULL ORDER BY i.created_at DESC, i.rowid DESC`, id,
-    );
-    const items = rows.map((row): ReservableItem => {
-      if (!row.giver_id) return { ...toItem(row), reservation: null };
-      const mine = row.giver_id === me.id;
-      const known = mine || shareGroup(me.id, row.giver_id);
-      return { ...toItem(row), reservation: { mine, by: known ? { name: row.giver_name!, paper: row.giver_paper! } : null } };
-    });
+    const reservations = seenBy(me.id, all<GiverRow>(
+      `SELECT ${GIVER} FROM reservations r JOIN people g ON g.id = r.person_id JOIN items i ON i.id = r.item_id
+       WHERE i.person_id = ? ORDER BY r.created_at, r.rowid`, id,
+    ));
+    const items = all<ItemRow>(
+      `SELECT ${ITEM} FROM items i WHERE i.person_id = ? AND i.removed_at IS NULL AND i.received_at IS NULL
+       ORDER BY i.created_at DESC, i.rowid DESC`, id,
+    ).map((row): ReservableItem => ({ ...toItem(row), reservation: reservations.get(row.id) ?? null }));
     return c.json<PersonList>({ id, name: person.name, paper: person.paper, birthday: person.birthday, items });
   });
 
-  app.post('/items/:id/reservation', (c) => {
+  // « shared » : ouvrir le cadeau à plusieurs, ou participer s'il l'est déjà.
+  app.post('/items/:id/reservation', async (c) => {
     const me = c.get('me');
     const id = c.req.param('id');
-    if (visibleItem(id, me.id).removed_at) throw new UserError(409, "Cette idée vient d'être retirée de la liste.");
-    const taken = one<{ person_id: string }>('SELECT person_id FROM reservations WHERE item_id = ?', id);
-    if (taken && taken.person_id !== me.id) throw new UserError(409, "Quelqu'un vient de réserver cette idée.");
-    if (!taken) run('INSERT INTO reservations (item_id, person_id, created_at) VALUES (?, ?, ?)', id, me.id, Date.now());
+    const { shared } = await readBody(c);
+    // Aucune attente à partir d'ici : deux réservations simultanées passent l'une après l'autre.
+    const item = visibleItem(id, me.id);
+    if (item.removed_at) throw new UserError(409, "Cette idée vient d'être retirée de la liste.");
+    if (item.received_at) throw new UserError(409, "Ce cadeau vient d'être reçu.");
+    const rows = all<{ person_id: string; shared: number; given_at: number | null }>(
+      'SELECT person_id, shared, given_at FROM reservations WHERE item_id = ?', id,
+    );
+    if (rows.some((row) => row.given_at !== null)) throw new UserError(409, 'Ce cadeau a déjà été offert.');
+    const others = rows.filter((row) => row.person_id !== me.id);
+    if (others.some((row) => !row.shared)) throw new UserError(409, "Quelqu'un vient de réserver cette idée.");
+    if (others.length && shared !== true) throw new UserError(409, 'Ce cadeau se fait maintenant à plusieurs. Tu peux participer.');
+    run(
+      `INSERT INTO reservations (item_id, person_id, created_at, shared, seen)
+       SELECT i.id, ?, ?, ?, ${SNAPSHOT} FROM items i WHERE i.id = ?
+       ON CONFLICT(item_id, person_id) DO UPDATE SET shared = excluded.shared`,
+      me.id, Date.now(), shared === true ? 1 : 0, id,
+    );
     return c.json({ ok: true });
   });
 
@@ -438,16 +542,40 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string) {
     return c.json({ ok: true });
   });
 
-  app.get('/gifts', (c) =>
-    c.json(all<ItemRow & { removed_at: number | null; person_id: string; person_name: string; person_paper: number }>(
-      `SELECT ${ITEM}, i.removed_at, p.id AS person_id, p.name AS person_name, p.paper AS person_paper
-       FROM reservations r JOIN items i ON i.id = r.item_id JOIN people p ON p.id = i.person_id
-       WHERE r.person_id = ? ORDER BY p.name_key, r.created_at`, c.get('me').id,
-    ).map((row): Gift => ({
-      ...toItem(row),
-      person: { id: row.person_id, name: row.person_name, paper: row.person_paper },
-      removed: row.removed_at !== null,
-    }))));
+  const assertGiving = (c: Ctx, itemId: string) => {
+    visibleItem(itemId, c.get('me').id);
+    if (!one('SELECT 1 AS ok FROM reservations WHERE item_id = ? AND person_id = ?', itemId, c.get('me').id)) {
+      throw new UserError(404, "Tu n'offres plus ce cadeau.");
+    }
+  };
+
+  // Un cadeau à plusieurs est offert une seule fois : pour tous les participants d'un coup.
+  app.post('/items/:id/reservation/given', (c) => {
+    const id = c.req.param('id');
+    assertGiving(c, id);
+    run('UPDATE reservations SET given_at = ? WHERE item_id = ? AND given_at IS NULL', Date.now(), id);
+    return c.json({ ok: true });
+  });
+
+  app.delete('/items/:id/reservation/given', (c) => {
+    const id = c.req.param('id');
+    assertGiving(c, id);
+    run('UPDATE reservations SET given_at = NULL WHERE item_id = ?', id);
+    return c.json({ ok: true });
+  });
+
+  /** « J'ai vu » : la version actuelle de l'idée devient la référence. */
+  app.post('/items/:id/reservation/seen', (c) => {
+    const id = c.req.param('id');
+    assertGiving(c, id);
+    run(
+      `UPDATE reservations SET seen = (SELECT ${SNAPSHOT} FROM items i WHERE i.id = reservations.item_id)
+       WHERE item_id = ? AND person_id = ?`, id, c.get('me').id,
+    );
+    return c.json({ ok: true });
+  });
+
+  app.get('/gifts', (c) => c.json(giftsOf(c.get('me').id)));
 
   // --- Groupes -------------------------------------------------------------
 

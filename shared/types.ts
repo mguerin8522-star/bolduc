@@ -31,7 +31,11 @@ export type Group = {
 export type Home =
   | { state: 'setup' }
   | { state: 'out' }
-  | { state: 'in'; me: Me; groups: Group[] };
+  | {
+      state: 'in'; me: Me; groups: Group[];
+      /** Cadeaux que je dois offrir et dont l'idée a changé depuis que je l'ai vue. */
+      alerts: number;
+    };
 
 export type Item = {
   id: string;
@@ -41,10 +45,20 @@ export type Item = {
   note: string | null;
 };
 
+/** Une idée de ma propre liste. */
+export type MyItem = Item & { received: boolean };
+
 export type Reservation = {
   mine: boolean;
-  /** null quand la personne n'est dans aucun groupe commun avec toi. */
+  /** Ouvert à plusieurs : d'autres personnes peuvent encore participer. */
+  shared: boolean;
+  given: boolean;
+  /** Toi si tu en es, sinon la première personne. null quand elle n'est dans aucun groupe commun avec toi. */
   by: { name: string; paper: number } | null;
+  /** Les prénoms des autres participants, quand tu les connais. */
+  others: string[];
+  /** Le nombre de participants qui ne sont dans aucun groupe commun avec toi. */
+  hidden: number;
 };
 
 export type ReservableItem = Item & { reservation: Reservation | null };
@@ -59,8 +73,15 @@ export type PersonList = {
 
 export type Gift = Item & {
   person: { id: string; name: string; paper: number };
+  reservation: Reservation;
   /** La personne a retiré l'idée de sa liste depuis la réservation. */
   removed: boolean;
+  /** La personne a indiqué avoir reçu ce cadeau. */
+  received: boolean;
+  /** L'idée telle que tu l'avais vue, si elle a été modifiée depuis. */
+  before: Omit<Item, 'id'> | null;
+  /** Quelque chose a changé et tu ne l'as pas encore signalé comme vu. */
+  unseen: boolean;
 };
 
 export type Account = { id: string; name: string; paper: number; isAdmin: boolean; groups: string[] };

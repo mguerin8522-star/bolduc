@@ -2,7 +2,7 @@
  * Chaque entrée est appliquée une seule fois, dans l'ordre. Pour faire évoluer la
  * base, ajoute une entrée à la fin : ne modifie jamais celles qui sont déjà en ligne.
  */
-const MIGRATIONS = [
+export const MIGRATIONS = [
   `
   CREATE TABLE people (
     id TEXT PRIMARY KEY,
@@ -62,6 +62,29 @@ const MIGRATIONS = [
     hits INTEGER NOT NULL,
     resets_at INTEGER NOT NULL
   );
+  `,
+  // Cadeaux reçus, offerts, à plusieurs, et prévenus en cas de modification.
+  `
+  ALTER TABLE items ADD COLUMN received_at INTEGER;
+  CREATE TABLE new_reservations (
+    item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL,
+    shared INTEGER NOT NULL DEFAULT 0,
+    given_at INTEGER,
+    -- L'idée telle que la personne qui l'offre l'a vue en dernier (JSON).
+    seen TEXT NOT NULL,
+    PRIMARY KEY (item_id, person_id)
+  );
+  INSERT INTO new_reservations (item_id, person_id, created_at, seen)
+    SELECT r.item_id, r.person_id, r.created_at, json_object(
+      'title', i.title, 'url', i.url, 'priceCents', i.price_cents, 'note', i.note, 'removed', 0, 'received', 0
+    ) FROM reservations r JOIN items i ON i.id = r.item_id;
+  DROP TABLE reservations;
+  ALTER TABLE new_reservations RENAME TO reservations;
+  CREATE INDEX reservations_by_person ON reservations(person_id);
+  -- Offert par une seule personne, sauf si le cadeau est ouvert à plusieurs.
+  CREATE UNIQUE INDEX reservations_alone ON reservations(item_id) WHERE shared = 0;
   `,
 ];
 

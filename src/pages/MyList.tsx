@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Item } from '../../shared/types.ts';
+import type { Item, MyItem } from '../../shared/types.ts';
 import { del, patch, post, refresh, useAction, useApi } from '../api.ts';
 import type { Session } from '../App.tsx';
 import { plural } from '../format.ts';
@@ -20,7 +20,9 @@ function draftFromShare(): Draft {
 
 export function MyList({ session, adding }: { session: Session; adding: boolean }) {
   useTitle('Ma liste');
-  const { data: items, error } = useApi<Item[]>('/items');
+  const { data: items, error } = useApi<MyItem[]>('/items');
+  const wanted = items?.filter((item) => !item.received);
+  const received = items?.filter((item) => item.received) ?? [];
   const [draft, setDraft] = useState<Draft | null>(() => (adding ? draftFromShare() : null));
 
   function close() {
@@ -43,26 +45,55 @@ export function MyList({ session, adding }: { session: Session; adding: boolean 
     await refresh();
   }
 
+  async function receive(item: Item) {
+    try {
+      await post(`/items/${item.id}/received`);
+      notify('Rangé dans tes cadeaux reçus.', () => void putBack(item));
+    } catch (failure) {
+      notify((failure as Error).message);
+    }
+    await refresh();
+  }
+
+  const putBack = (item: Item) => del(`/items/${item.id}/received`).then(refresh, (e: Error) => notify(e.message));
+
   return (
     <>
-      <Parcel paper={session.me.paper} title="Ma liste">{items && (items.length ? plural(items.length, 'idée') : 'Aucune idée')}</Parcel>
+      <Parcel paper={session.me.paper} title="Ma liste">{wanted && (wanted.length ? plural(wanted.length, 'idée') : 'Aucune idée')}</Parcel>
       <button type="button" className="primary wide" onClick={() => setDraft(EMPTY)}><Icon name="plus" />Ajouter une idée</button>
       {!items && <Pending error={error} />}
-      {items?.length === 0 && (
+      {wanted?.length === 0 && (
         <p className="empty">Note ici tout ce qui te ferait plaisir, au fil de l'année. Tes proches y piocheront leurs idées.</p>
       )}
       <ul className="items">
-        {items?.map((item) => (
+        {wanted?.map((item) => (
           <li className="item" key={item.id}>
             <ItemDetails item={item} />
             <div className="item-actions">
+              <button type="button" className="quiet" onClick={() => receive(item)} aria-label={`J'ai reçu ${item.title}`}>Reçu</button>
               <button type="button" className="quiet" onClick={() => edit(item)} aria-label={`Modifier ${item.title}`}>Modifier</button>
               <button type="button" className="quiet" onClick={() => remove(item)} aria-label={`Retirer ${item.title}`}>Retirer</button>
             </div>
           </li>
         ))}
       </ul>
-      {!!items?.length && <p className="hint">Si quelqu'un réserve une de tes idées, rien ne s'affiche ici. La surprise reste entière.</p>}
+      {!!wanted?.length && <p className="hint">Si quelqu'un réserve une de tes idées, rien ne s'affiche ici. La surprise reste entière.</p>}
+      {!!received.length && (
+        <details className="archive">
+          <summary>Déjà reçus ({received.length})</summary>
+          <ul className="items">
+            {received.map((item) => (
+              <li className="item" key={item.id}>
+                <ItemDetails item={item} />
+                <div className="item-actions">
+                  <button type="button" className="quiet" onClick={() => void putBack(item)} aria-label={`Remettre ${item.title} dans ma liste`}>Remettre dans ma liste</button>
+                  <button type="button" className="quiet" onClick={() => remove(item)} aria-label={`Retirer ${item.title}`}>Retirer</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       {draft && <ItemForm draft={draft} onClose={close} />}
     </>
   );

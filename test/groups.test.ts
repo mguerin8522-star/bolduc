@@ -34,7 +34,7 @@ test("une réservation venue d'un autre groupe est visible, mais sans le nom", a
   const [item] = (await lina.get(`/people/${marieId}`)).body.items;
   await lina.post(`/items/${item.id}/reservation`);
   const [seen] = (await paul.get(`/people/${marieId}`)).body.items;
-  assert.deepEqual(seen.reservation, { mine: false, by: null });
+  assert.deepEqual(seen.reservation, { mine: false, shared: false, given: false, by: null, others: [], hidden: 1 });
 });
 
 test('seule la personne qui gère le groupe a le lien et les réglages', async () => {

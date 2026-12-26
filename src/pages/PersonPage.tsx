@@ -1,6 +1,6 @@
-import type { PersonList, ReservableItem } from '../../shared/types.ts';
+import type { PersonList, ReservableItem, Reservation } from '../../shared/types.ts';
 import { del, post, useAction, useApi } from '../api.ts';
-import { birthdaySoon, formatBirthday, plural } from '../format.ts';
+import { birthdaySoon, formatBirthday, people, plural } from '../format.ts';
 import { ItemDetails } from '../ItemDetails.tsx';
 import { Link } from '../router.tsx';
 import { Icon, Parcel, Pending, Problem, useTitle } from '../ui.tsx';
@@ -20,7 +20,7 @@ export function PersonPage({ id }: { id: string }) {
           ? <>Anniversaire le {formatBirthday(person.birthday)}{soon && `, ${soon}`}</>
           : plural(person.items.length, 'idée')}
       </Parcel>
-      {!!person.items.length && <p className="hint">{person.name} ne voit pas les réservations.</p>}
+      {!!person.items.length && <p className="hint">{person.name} ne voit pas les réservations. Avec « À plusieurs », d'autres peuvent participer au même cadeau.</p>}
       {!person.items.length && <p className="empty">{person.name} n'a encore rien noté. Reviens un peu plus tard.</p>}
       <ul className="items">
         {person.items.map((item) => <Wish key={item.id} item={item} />)}
@@ -29,10 +29,21 @@ export function PersonPage({ id }: { id: string }) {
   );
 }
 
+/** Qui offre, en quelques mots. */
+function status({ mine, shared, given, by, others, hidden }: Reservation) {
+  if (given) return mine ? (shared ? 'Offert, avec toi' : "Tu l'as offert") : by && !shared ? `Offert par ${by.name}` : 'Déjà offert';
+  if (!shared) return mine ? "Tu l'offres" : by ? `${by.name} l'offre` : 'Déjà réservé';
+  const together = people(others, hidden);
+  if (mine) return together ? `Tu participes, avec ${together}` : 'Tu participes, ouvert à plusieurs';
+  return `À plusieurs, avec ${together}`;
+}
+
 function Wish({ item }: { item: ReservableItem }) {
   const { run, busy, error } = useAction();
   const { reservation } = item;
   const path = `/items/${item.id}/reservation`;
+  const open = !reservation || (reservation.shared && !reservation.mine);
+  const joining = !!reservation && open;
 
   const wrapping = reservation ? `wrapped paper paper-${reservation.by?.paper ?? 'plain'}` : '';
   return (
@@ -40,17 +51,21 @@ function Wish({ item }: { item: ReservableItem }) {
       <div className="item">
         <ItemDetails item={item} />
         <div className="item-actions">
-          <strong role="status">
-            {reservation && (reservation.mine ? "Tu l'offres" : reservation.by ? `${reservation.by.name} l'offre` : 'Déjà réservé')}
-          </strong>
+          <strong role="status">{reservation && status(reservation)}</strong>
           {/* Le même bouton change de rôle, pour ne pas perdre sa place au clavier. */}
-          {(!reservation || reservation.mine) && (
+          {!reservation?.given && (open || reservation?.mine) && (
             <button
-              type="button" className={reservation ? 'quiet' : 'primary'} aria-disabled={busy}
-              onClick={() => void run(() => (reservation ? del(path) : post(path)))}
-              aria-label={reservation ? `Annuler, ne plus offrir ${item.title}` : `Je l'offre : ${item.title}`}
+              type="button" className={open ? 'primary' : 'quiet'} aria-disabled={busy}
+              onClick={() => void run(() => (open ? post(path, { shared: joining }) : del(path)))}
+              aria-label={joining ? `Je participe : ${item.title}` : open ? `Je l'offre : ${item.title}` : `Annuler, ne plus offrir ${item.title}`}
             >
-              {reservation ? 'Annuler' : "Je l'offre"}
+              {joining ? 'Je participe' : open ? "Je l'offre" : 'Annuler'}
+            </button>
+          )}
+          {!reservation?.given && (!reservation || (reservation.mine && !reservation.shared)) && (
+            <button type="button" className="quiet" aria-disabled={busy} onClick={() => void run(() => post(path, { shared: true }))}
+              aria-label={`Offrir à plusieurs : ${item.title}`}>
+              À plusieurs
             </button>
           )}
         </div>

@@ -79,10 +79,15 @@ export function useApi<T>(path: string) {
 }
 
 // On retrouve l'application à jour en revenant dessus.
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') void refresh();
-});
-window.addEventListener('focus', () => void refresh());
+let lastReturn = 0;
+function onReturn() {
+  // Le navigateur signale souvent le même retour deux fois (visibilité, puis focus) : un seul chargement suffit.
+  if (document.visibilityState !== 'visible' || Date.now() - lastReturn < 1000) return;
+  lastReturn = Date.now();
+  void refresh();
+}
+document.addEventListener('visibilitychange', onReturn);
+window.addEventListener('focus', onReturn);
 
 // --- Écritures ----------------------------------------------------------------
 

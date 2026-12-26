@@ -5,6 +5,12 @@ export const formatPrice = (cents: number) => euros.format(cents / 100);
 
 export const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count > 1 ? many : one}`;
 
+/** « Paul, Julie et 1 autre personne » */
+export function people(names: string[], hidden: number) {
+  const all = hidden ? [...names, plural(hidden, names.length ? 'autre personne' : 'personne', names.length ? 'autres personnes' : 'personnes')] : names;
+  return new Intl.ListFormat('fr-FR').format(all);
+}
+
 /** Le nom du site suffit pour savoir où mène un lien. */
 export const siteName = (url: string) => new URL(url).hostname.replace(/^www\./, '');
 

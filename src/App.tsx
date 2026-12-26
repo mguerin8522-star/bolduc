@@ -43,8 +43,13 @@ function Page({ session, page, id }: { session: Session; page: string; id?: stri
   return <><h1>Page introuvable</h1><p>Ce lien ne mène nulle part. <Link to="/">Revenir à ma liste</Link></p></>;
 }
 
-const Tab = ({ to, icon, children, also }: { to: string; icon: IconName; children: string; also?: boolean }) => (
-  <Link to={to} className={also ? 'tab active' : 'tab'}><Icon name={icon} /><span>{children}</span></Link>
+const Tab = ({ to, icon, children, also, alerts = 0 }: {
+  to: string; icon: IconName; children: string; also?: boolean; alerts?: number;
+}) => (
+  <Link to={to} className={also ? 'tab active' : 'tab'}>
+    <Icon name={icon} /><span>{children}</span>
+    {alerts > 0 && <span className="badge">{alerts}<span className="hidden-text"> à vérifier</span></span>}
+  </Link>
 );
 
 function Navigation({ session }: { session: Session }) {
@@ -55,7 +60,7 @@ function Navigation({ session }: { session: Session }) {
       <div className="tabs">
         <Tab to="/" icon="list">Ma liste</Tab>
         <span className="mobile-only"><Tab to="/listes" icon="people" also={page === 'listes' || page === 'groupes'}>Les listes</Tab></span>
-        <Tab to="/a-offrir" icon="bag">À offrir</Tab>
+        <Tab to="/a-offrir" icon="bag" alerts={session.alerts}>À offrir</Tab>
         <span className="mobile-only"><Tab to="/profil" icon="person">Profil</Tab></span>
       </div>
       <div className="desktop-only directory"><Lists session={session} /></div>

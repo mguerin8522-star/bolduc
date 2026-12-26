@@ -4,6 +4,9 @@ Nos listes de cadeaux pour Noël et les anniversaires. Chacun remplit la sienne 
 
 - Une idée : un nom, et si on veut un lien vers le produit, un prix et des précisions.
 - **Je l'offre** réserve un cadeau. Les autres voient qu'il est pris et par qui ; la personne qui le recevra ne voit rien.
+- **À plusieurs** ouvre un cadeau aux autres, qui choisissent **Je participe**.
+- Si une idée réservée est modifiée ou retirée, la personne qui l'offre le voit dans **À offrir**.
+- Une fois donné, on marque le cadeau **Offert** ; la personne qui l'a eu le marque **Reçu**. Aucun des deux ne dévoile une réservation.
 - Plusieurs groupes possibles (famille, belle-famille, amis). Chacun garde une seule liste, visible dans tous ses groupes.
 - Pas d'adresse e-mail : on entre par un lien d'invitation, puis avec son prénom et un code personnel.
 - Fonctionne dans le navigateur, sur ordinateur et sur téléphone.
