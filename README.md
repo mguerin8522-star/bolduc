@@ -24,6 +24,8 @@ Ensuite, chaque modification envoyée sur la branche principale est mise en lign
 
 Ouvre ton groupe avec **Gérer**, puis envoie le lien d'invitation. Toute personne qui a ce lien peut entrer : s'il circule trop, **Changer le lien** annule l'ancien.
 
+Par défaut, seule la personne qui gère le groupe voit ce lien. Elle peut cocher **Peut inviter** en face d'un membre pour le lui confier ; elle reste la seule à pouvoir le changer.
+
 Un **QR code** est proposé à côté de chaque lien, pratique quand on est ensemble.
 
 Pour inviter quelqu'un sans l'ajouter à un de tes groupes : Mon profil → **Inviter sur Bolduc, sans groupe**. Il crée ensuite les siens. Ce lien est réservé à la personne qui administre, et n'existe pas tant qu'elle ne l'a pas créé.

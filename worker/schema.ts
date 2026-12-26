@@ -93,6 +93,10 @@ export const MIGRATIONS = [
     value TEXT NOT NULL
   );
   `,
+  // Les membres à qui la personne qui gère le groupe confie le lien d'invitation.
+  `
+  ALTER TABLE memberships ADD COLUMN can_invite INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 export function migrate(storage: DurableObjectStorage) {

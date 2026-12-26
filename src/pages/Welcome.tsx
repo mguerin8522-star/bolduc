@@ -85,7 +85,7 @@ export function Invitation({ token, home }: { token: string; home: Exclude<Home,
       navigate('/', { replace: true });
      });
   });
-  const title = invite.id ? `${invite.ownerName} t'invite dans « ${invite.groupName} »` : `${invite.ownerName} t'invite sur Bolduc`;
+  const title = invite.id ? `Rejoins «\u00a0${invite.groupName}\u00a0» sur Bolduc` : `${invite.ownerName} t'invite sur Bolduc`;
 
   if (home.state === 'in' && !invite.id) {
     return (
@@ -103,7 +103,7 @@ export function Invitation({ token, home }: { token: string; home: Exclude<Home,
     };
     return (
       <Cover title={member ? `Tu es déjà dans « ${invite.groupName} »` : title} paper={3}>
-        {!member && <p>Tu utilises le compte {home.me.name}. Ta liste sera visible par toutes les personnes du groupe.</p>}
+        {!member && <p>Ce groupe est géré par {invite.ownerName}. Tu utilises le compte {home.me.name}. Ta liste sera visible par toutes les personnes du groupe.</p>}
         <Problem>{error}</Problem>
         <div className="actions"><button type="button" className="primary wide" disabled={busy} onClick={join}>{member ? 'Voir les listes' : 'Rejoindre le groupe'}</button></div>
       </Cover>
@@ -115,7 +115,7 @@ export function Invitation({ token, home }: { token: string; home: Exclude<Home,
       {hasAccount ? <LoginForm /> : (
         <>
           <p>{invite.id
-            ? 'Note tes idées de cadeaux, et découvre celles des autres.'
+            ? `Ce groupe est géré par ${invite.ownerName}. Note tes idées de cadeaux, et découvre celles des autres.`
             : 'Note tes idées de cadeaux, puis crée ton groupe pour les partager avec les proches de ton choix.'}</p>
           <form onSubmit={register}>
             <NameField hint="Celui que tes proches reconnaîtront." />

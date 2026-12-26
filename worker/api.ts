@@ -387,24 +387,26 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string) {
   });
 
   function groupsOf(personId: string): Group[] {
-    const groups = all<GroupRow>(
-      `SELECT g.id, g.name, g.owner_id, g.invite_token FROM groups g
+    const groups = all<GroupRow & { can_invite: number }>(
+      `SELECT g.id, g.name, g.owner_id, g.invite_token, m.can_invite FROM groups g
        JOIN memberships m ON m.group_id = g.id WHERE m.person_id = ? ORDER BY m.joined_at, g.id`, personId,
     );
     return groups.map((group) => ({
       id: group.id,
       name: group.name,
       ownerId: group.owner_id,
-      ...(group.owner_id === personId ? { inviteToken: group.invite_token } : {}),
-      members: all<{ id: string; name: string; paper: number; birthday: string | null; ideas: number; taken: number }>(
-        `SELECT p.id, p.name, p.paper, p.birthday, COUNT(DISTINCT i.id) AS ideas, COUNT(DISTINCT r.item_id) AS taken
+      ...(group.owner_id === personId || group.can_invite ? { inviteToken: group.invite_token } : {}),
+      members: all<{ id: string; name: string; paper: number; birthday: string | null; can_invite: number; ideas: number; taken: number }>(
+        `SELECT p.id, p.name, p.paper, p.birthday, m.can_invite, COUNT(DISTINCT i.id) AS ideas, COUNT(DISTINCT r.item_id) AS taken
          FROM memberships m JOIN people p ON p.id = m.person_id
          LEFT JOIN items i ON i.person_id = p.id AND i.removed_at IS NULL AND i.received_at IS NULL
          LEFT JOIN reservations r ON r.item_id = i.id
          WHERE m.group_id = ? GROUP BY p.id ORDER BY p.name_key`, group.id,
-      ).map(({ taken, ...member }): Member =>
+      ).map(({ taken, can_invite, ...person }): Member => {
+        const member = { ...person, canInvite: person.id === group.owner_id || !!can_invite };
         // Jamais le nombre d'idées réservées sur sa propre ligne : la surprise serait éventée.
-        member.id === personId ? member : { ...member, free: member.ideas - taken }),
+        return member.id === personId ? member : { ...member, free: member.ideas - taken };
+      }),
     }));
   }
 
@@ -602,6 +604,19 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string) {
   app.post('/groups/:id/invite', (c) => {
     const group = groupOwnedBy(c.req.param('id'), c.get('me').id);
     run('UPDATE groups SET invite_token = ? WHERE id = ?', randomToken(16), group.id);
+    return c.json({ ok: true });
+  });
+
+  // Confier le lien d'invitation à un membre, ou le lui reprendre. Seule la personne qui gère peut changer le lien.
+  app.patch('/groups/:id/members/:personId', async (c) => {
+    const { canInvite } = await readBody(c);
+    if (typeof canInvite !== 'boolean') throw new UserError(400, 'Requête incomplète.');
+    const group = groupOwnedBy(c.req.param('id'), c.get('me').id);
+    const personId = c.req.param('personId');
+    if (!one('SELECT 1 AS ok FROM memberships WHERE group_id = ? AND person_id = ?', group.id, personId)) {
+      throw new UserError(404, 'Cette personne ne fait plus partie du groupe.');
+    }
+    run('UPDATE memberships SET can_invite = ? WHERE group_id = ? AND person_id = ?', canInvite ? 1 : 0, group.id, personId);
     return c.json({ ok: true });
   });
 

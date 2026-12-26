@@ -15,6 +15,8 @@ export type Member = {
   paper: number;
   birthday: string | null;
   ideas: number;
+  /** Autorisé à envoyer le lien du groupe. La personne qui gère le groupe le peut toujours. */
+  canInvite: boolean;
   /** Idées encore libres. Absent pour soi-même : ce serait dévoiler des surprises. */
   free?: number;
 };
@@ -23,7 +25,7 @@ export type Group = {
   id: string;
   name: string;
   ownerId: string;
-  /** Présent uniquement pour la personne qui gère le groupe. */
+  /** Présent uniquement pour la personne qui gère le groupe et celles qu'elle autorise à inviter. */
   inviteToken?: string;
   members: Member[];
 };
