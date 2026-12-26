@@ -15,6 +15,7 @@ const ICONS = {
   edit: 'm4 20 1-4L16 5l3 3L8 19zM14 7l3 3',
   close: 'M6 6l12 12M18 6 6 18',
   back: 'M15 5l-7 7 7 7',
+  share: 'M12 15V3M8 6.500 12 3l4 3.500M8 10H5v11h14V10h-3',
 };
 export type IconName = keyof typeof ICONS;
 
@@ -197,8 +198,31 @@ export function Toaster() {
 
 // --- Lien à envoyer -----------------------------------------------------------------
 
+/** Chargé seulement quand on l'affiche. Toujours noir sur blanc : c'est ce que les téléphones lisent le mieux. */
+function QrCode({ url }: { url: string }) {
+  const [code, setCode] = useState<{ size: number; path: string } | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let current = true;
+    import('uqr').then(({ encode }) => {
+      const { data, size } = encode(url, { ecc: 'M', border: 4 });
+      const path = data.flatMap((row, y) => row.map((dark, x) => (dark ? `M${x} ${y}h1v1h-1z` : ''))).join('');
+      if (current) setCode({ size, path });
+    }).catch(() => current && setFailed(true));
+    return () => { current = false; };
+  }, [url]);
+  if (failed) return <Problem>Le QR code n'a pas pu s'afficher. Vérifie ta connexion, ou envoie le lien.</Problem>;
+  if (!code) return <p className="loading" role="status">Chargement…</p>;
+  return (
+    <svg className="qr" viewBox={`0 0 ${code.size} ${code.size}`} role="img" aria-label="QR code du lien, à scanner avec un téléphone" shapeRendering="crispEdges">
+      <rect width="100%" height="100%" fill="#fff" /><path d={code.path} fill="#000" />
+    </svg>
+  );
+}
+
 export function ShareLink({ url, message }: { url: string; message: string }) {
   const [copied, setCopied] = useState(false);
+  const [qr, setQr] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   async function copy() {
     try {
@@ -223,7 +247,11 @@ export function ShareLink({ url, message }: { url: string; message: string }) {
         <button type="button" className={'share' in navigator ? 'plain' : 'primary'} onClick={copy}>
           {copied ? 'Lien copié' : 'Copier le lien'}
         </button>
+        <button type="button" className="plain" aria-expanded={qr} onClick={() => setQr(!qr)}>
+          {qr ? 'Masquer le QR code' : 'QR code'}
+        </button>
       </div>
+      {qr && <QrCode url={url} />}
     </div>
   );
 }

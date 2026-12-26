@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from 'react';
-import type { Home } from '../../shared/types.ts';
+import type { Home, Invite } from '../../shared/types.ts';
 import { MIN_CODE } from '../../shared/types.ts';
 import { forget, post, useAction, useApi } from '../api.ts';
 import { navigate } from '../router.tsx';
@@ -65,7 +65,7 @@ export const Login = () => (
 );
 
 export function Invitation({ token, home }: { token: string; home: Exclude<Home, { state: 'setup' }> }) {
-  const { data: invite, error: failure } = useApi<{ id: string; groupName: string; ownerName: string }>(`/invites/${token}`);
+  const { data: invite, error: failure } = useApi<Invite>(`/invites/${token}`);
   const [hasAccount, setHasAccount] = useState(false);
   const { run, busy, error } = useAction();
 
@@ -79,9 +79,22 @@ export function Invitation({ token, home }: { token: string; home: Exclude<Home,
   }
 
   const register = onFormSubmit(async (values) => {
-    await run(async () => { await post(`/invites/${token}/register`, values); await forget(); navigate('/', { replace: true }); });
+    await run(async () => { 
+      await post(`/invites/${token}/register`, values);
+      await forget();
+      navigate('/', { replace: true });
+     });
   });
-  const title = `${invite.ownerName} t'invite dans « ${invite.groupName} »`;
+  const title = invite.id ? `${invite.ownerName} t'invite dans « ${invite.groupName} »` : `${invite.ownerName} t'invite sur Bolduc`;
+
+  if (home.state === 'in' && !invite.id) {
+    return (
+      <Cover title="Tu as déjà un compte" paper={3}>
+        <p>Tu utilises le compte {home.me.name}.</p>
+        <div className="actions"><button type="button" className="primary wide" onClick={() => navigate('/', { replace: true })}>Aller à ma liste</button></div>
+      </Cover>
+    );
+  }
 
   if (home.state === 'in') {
     const member = home.groups.some((group) => group.id === invite.id);
@@ -101,12 +114,14 @@ export function Invitation({ token, home }: { token: string; home: Exclude<Home,
     <Cover title={title} paper={3}>
       {hasAccount ? <LoginForm /> : (
         <>
-          <p>Note tes idées de cadeaux, et découvre celles des autres.</p>
+          <p>{invite.id
+            ? 'Note tes idées de cadeaux, et découvre celles des autres.'
+            : 'Note tes idées de cadeaux, puis crée ton groupe pour les partager avec les proches de ton choix.'}</p>
           <form onSubmit={register}>
             <NameField hint="Celui que tes proches reconnaîtront." />
             <CodeField label="Choisis un code" autoComplete="new-password" hint={NEW_CODE_HINT} />
             <Problem>{error}</Problem>
-            <div className="actions"><button className="primary wide" disabled={busy}>Rejoindre le groupe</button></div>
+            <div className="actions"><button className="primary wide" disabled={busy}>{invite.id ? 'Rejoindre le groupe' : 'Créer mon compte'}</button></div>
           </form>
         </>
       )}

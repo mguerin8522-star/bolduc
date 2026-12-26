@@ -3,6 +3,7 @@ import type { Account } from '../../shared/types.ts';
 import { MIN_CODE } from '../../shared/types.ts';
 import { del, forget, patch, post, refresh, useAction, useApi } from '../api.ts';
 import type { Session } from '../App.tsx';
+import { InstallSection } from '../install.tsx';
 import { navigate } from '../router.tsx';
 import {
   CodeField, ConfirmButton, Dialog, Field, PAPERS, Patch, Pending, Problem, ShareLink, notify, onFormSubmit, useTitle,
@@ -56,7 +57,9 @@ export function Profile({ session: { me } }: { session: Session }) {
         <div className="actions"><button className="primary" disabled={busy}>Enregistrer</button></div>
       </form>
 
+      <InstallSection />
       <ChangeCode name={me.name} />
+      {me.isAdmin && <SiteInvite />}
       {me.isAdmin && <Accounts myId={me.id} />}
 
       <section>
@@ -84,6 +87,32 @@ function ChangeCode({ name }: { name: string }) {
         <Problem>{error}</Problem>
         <div className="actions"><button className="plain" disabled={busy}>Changer mon code</button></div>
       </form>
+    </section>
+  );
+}
+
+/** Pour faire venir quelqu'un sans l'ajouter à un groupe. Réservé à la personne qui administre. */
+function SiteInvite() {
+  const { data, error: failure } = useApi<{ token: string | null }>('/accounts/invite');
+  const { run, busy, error } = useAction();
+  return (
+    <section>
+      <h2>Inviter sur Bolduc, sans groupe</h2>
+      <p>La personne crée son compte sans rejoindre aucun groupe. Elle ne voit aucune liste, personne ne voit la sienne, et elle peut créer ses propres groupes.</p>
+      {!data && <Pending error={failure} />}
+      {data && !data.token && (
+        <button type="button" className="plain" disabled={busy} onClick={() => void run(() => post('/accounts/invite'))}>Créer le lien</button>
+      )}
+      {data?.token && (
+        <>
+          <ShareLink url={`${location.origin}/invitation/${data.token}`} message="Rejoins-moi sur Bolduc : note tes idées de cadeaux et partage-les avec tes proches." />
+          <ConfirmButton label="Changer le lien" title="Changer ce lien d'invitation ?" confirm="Changer le lien"
+            action={async () => { await post('/accounts/invite'); await refresh(); }}>
+            L'ancien lien ne marchera plus. Les comptes déjà créés restent.
+          </ConfirmButton>
+        </>
+      )}
+      <Problem>{error}</Problem>
     </section>
   );
 }

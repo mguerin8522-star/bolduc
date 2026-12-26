@@ -1,7 +1,7 @@
 import { type Context, Hono } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type {
-  Account, Gift, Group, Home, Item, Member, MyItem, PersonList, ReservableItem, Reservation,
+  Account, Gift, Group, Home, Invite, Item, Member, MyItem, PersonList, ReservableItem, Reservation,
 } from '../shared/types.ts';
 import { PAPER_COUNT } from '../shared/types.ts';
 import {
@@ -159,8 +159,13 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string) {
     );
   }
 
+  /** Le lien d'invitation sans groupe. Il n'existe pas tant qu'on ne l'a pas créé. */
+  const siteInvite = () => one<{ value: string }>("SELECT value FROM settings WHERE key = 'invite'")?.value ?? null;
+
+  /** Le groupe où mène un lien, ou null pour le lien sans groupe. */
   const groupByInvite = (token: string) => {
     const group = one<GroupRow>('SELECT id, name, owner_id, invite_token FROM groups WHERE invite_token = ?', token);
+    if (!group && token === siteInvite()) return null;
     if (!group) throw new UserError(404, "Ce lien d'invitation n'est plus valable. Demande-en un nouveau.");
     return group;
   };
@@ -326,8 +331,10 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string) {
 
   app.get('/invites/:token', (c) => {
     const group = groupByInvite(c.req.param('token'));
-    const owner = one<{ name: string }>('SELECT name FROM people WHERE id = ?', group.owner_id);
-    return c.json({ id: group.id, groupName: group.name, ownerName: owner?.name ?? '' });
+    const owner = group
+      ? one<{ name: string }>('SELECT name FROM people WHERE id = ?', group.owner_id)
+      : one<{ name: string }>('SELECT name FROM people WHERE is_admin = 1 LIMIT 1');
+    return c.json<Invite>({ id: group?.id ?? null, groupName: group?.name ?? null, ownerName: owner?.name ?? '' });
   });
 
   app.post('/invites/:token/register', async (c) => {
@@ -342,7 +349,7 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string) {
     const id = storage.transactionSync(() => {
       const group = groupByInvite(token);
       const personId = createPerson(name, codeHash, false);
-      joinGroup(group.id, personId);
+      if (group) joinGroup(group.id, personId);
       return personId;
     });
     await openSession(c, id);
@@ -615,7 +622,7 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string) {
 
   app.post('/invites/:token/join', (c) => {
     const group = groupByInvite(c.req.param('token'));
-    joinGroup(group.id, c.get('me').id);
+    if (group) joinGroup(group.id, c.get('me').id);
     return c.json({ ok: true });
   });
 
@@ -624,6 +631,17 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string) {
   app.use('/accounts/*', async (c, next) => {
     if (!c.get('me').is_admin) throw new UserError(403, "Réservé à la personne qui administre l'application.");
     await next();
+  });
+
+  app.get('/accounts/invite', (c) => c.json({ token: siteInvite() }));
+
+  // Crée le lien sans groupe, ou le remplace : l'ancien ne marche plus.
+  app.post('/accounts/invite', (c) => {
+    run(
+      `INSERT INTO settings (key, value) VALUES ('invite', ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value`, randomToken(16),
+    );
+    return c.json({ ok: true });
   });
 
   app.get('/accounts/all', (c) =>

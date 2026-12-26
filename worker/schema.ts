@@ -86,6 +86,13 @@ export const MIGRATIONS = [
   -- Offert par une seule personne, sauf si le cadeau est ouvert à plusieurs.
   CREATE UNIQUE INDEX reservations_alone ON reservations(item_id) WHERE shared = 0;
   `,
+  // Réglages de l'application : le lien d'invitation sans groupe.
+  `
+  CREATE TABLE settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+  `,
 ];
 
 export function migrate(storage: DurableObjectStorage) {

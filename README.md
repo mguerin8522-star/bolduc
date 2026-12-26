@@ -24,7 +24,11 @@ Ensuite, chaque modification envoyée sur la branche principale est mise en lign
 
 Ouvre ton groupe avec **Gérer**, puis envoie le lien d'invitation. Toute personne qui a ce lien peut entrer : s'il circule trop, **Changer le lien** annule l'ancien.
 
-Pour retrouver l'application comme les autres sur un téléphone :
+Un **QR code** est proposé à côté de chaque lien, pratique quand on est ensemble.
+
+Pour inviter quelqu'un sans l'ajouter à un de tes groupes : Mon profil → **Inviter sur Bolduc, sans groupe**. Il crée ensuite les siens. Ce lien est réservé à la personne qui administre, et n'existe pas tant qu'elle ne l'a pas créé.
+
+Pour retrouver l'application comme les autres sur un téléphone (l'application l'explique aussi à chacun) :
 
 - iPhone, dans Safari : Partager, puis **Sur l'écran d'accueil** ;
 - Android, dans Chrome : menu ⋮, puis **Ajouter à l'écran d'accueil**. On peut alors partager une page de boutique directement vers Bolduc.

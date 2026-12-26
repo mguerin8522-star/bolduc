@@ -84,6 +84,9 @@ export type Gift = Item & {
   unseen: boolean;
 };
 
+/** Une invitation vaut pour un groupe, ou pour l'application seule : `id` et `groupName` sont alors null. */
+export type Invite = { id: string | null; groupName: string | null; ownerName: string };
+
 export type Account = { id: string; name: string; paper: number; isAdmin: boolean; groups: string[] };
 
 export const PAPER_COUNT = 8;

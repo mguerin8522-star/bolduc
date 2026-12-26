@@ -3,8 +3,9 @@ import type { Item, MyItem } from '../../shared/types.ts';
 import { del, patch, post, refresh, useAction, useApi } from '../api.ts';
 import type { Session } from '../App.tsx';
 import { plural } from '../format.ts';
+import { InstallCard } from '../install.tsx';
 import { ItemDetails } from '../ItemDetails.tsx';
-import { navigate } from '../router.tsx';
+import { Link, navigate } from '../router.tsx';
 import { Dialog, Field, Icon, Parcel, Pending, Problem, notify, onFormSubmit, useTitle } from '../ui.tsx';
 
 type Draft = { id?: string; title: string; url: string; price: string; note: string };
@@ -60,6 +61,10 @@ export function MyList({ session, adding }: { session: Session; adding: boolean 
   return (
     <>
       <Parcel paper={session.me.paper} title="Ma liste">{wanted && (wanted.length ? plural(wanted.length, 'idée') : 'Aucune idée')}</Parcel>
+      <InstallCard />
+      {!session.groups.length && (
+        <p className="notice">Pour l'instant, personne ne voit ta liste. <Link to="/listes">Crée un groupe</Link> et invite tes proches.</p>
+      )}
       <button type="button" className="primary wide" onClick={() => setDraft(EMPTY)}><Icon name="plus" />Ajouter une idée</button>
       {!items && <Pending error={error} />}
       {wanted?.length === 0 && (
