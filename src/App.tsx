@@ -1,0 +1,68 @@
+import type { Home } from '../shared/types.ts';
+import { useApi } from './api.ts';
+import { Gifts } from './pages/Gifts.tsx';
+import { GroupPage } from './pages/GroupPage.tsx';
+import { Lists } from './pages/Lists.tsx';
+import { MyList } from './pages/MyList.tsx';
+import { PersonPage } from './pages/PersonPage.tsx';
+import { Profile } from './pages/Profile.tsx';
+import { Invitation, Login, NewCode, Setup } from './pages/Welcome.tsx';
+import { Link, usePath } from './router.tsx';
+import { Icon, type IconName, Patch, Pending, Toaster } from './ui.tsx';
+
+export type Session = Extract<Home, { state: 'in' }>;
+
+export function App() {
+  const path = usePath();
+  const { data: home, error } = useApi<Home>('/home');
+  if (!home) return <main className="lonely"><Pending error={error} /></main>;
+
+  const [, page, id] = path.split('/');
+  if (page === 'code' && id) return <NewCode token={id} />;
+  if (page === 'invitation' && id && home.state !== 'setup') return <Invitation token={id} home={home} />;
+  if (home.state === 'setup') return <Setup />;
+  if (home.state === 'out') return <Login />;
+
+  return (
+    <div className="shell">
+      <a className="skip" href="#contenu">Aller au contenu</a>
+      <Navigation session={home} />
+      <main id="contenu" tabIndex={-1}><Page session={home} page={page} id={id} key={path} /></main>
+      <Toaster />
+    </div>
+  );
+}
+
+function Page({ session, page, id }: { session: Session; page: string; id?: string }) {
+  if (page === '' || page === 'ajouter') return <MyList session={session} adding={page === 'ajouter'} />;
+  if (page === 'listes' && id) return <PersonPage id={id} />;
+  if (page === 'listes') return <><h1>Les listes</h1><Lists session={session} /></>;
+  if (page === 'a-offrir') return <Gifts />;
+  if (page === 'groupes' && id) return <GroupPage session={session} id={id} />;
+  if (page === 'profil') return <Profile session={session} />;
+  return <><h1>Page introuvable</h1><p>Ce lien ne mène nulle part. <Link to="/">Revenir à ma liste</Link></p></>;
+}
+
+const Tab = ({ to, icon, children, also }: { to: string; icon: IconName; children: string; also?: boolean }) => (
+  <Link to={to} className={also ? 'tab active' : 'tab'}><Icon name={icon} /><span>{children}</span></Link>
+);
+
+function Navigation({ session }: { session: Session }) {
+  const [, page] = usePath().split('/');
+  return (
+    <nav className="navigation" aria-label="Navigation principale">
+      <p className="brand">Bolduc</p>
+      <div className="tabs">
+        <Tab to="/" icon="list">Ma liste</Tab>
+        <span className="mobile-only"><Tab to="/listes" icon="people" also={page === 'listes' || page === 'groupes'}>Les listes</Tab></span>
+        <Tab to="/a-offrir" icon="bag">À offrir</Tab>
+        <span className="mobile-only"><Tab to="/profil" icon="person">Profil</Tab></span>
+      </div>
+      <div className="desktop-only directory"><Lists session={session} /></div>
+      <Link to="/profil" className="row desktop-only me">
+        <Patch paper={session.me.paper} name={session.me.name} />
+        <span className="row-text"><strong>{session.me.name}</strong><small>Mon profil</small></span>
+      </Link>
+    </nav>
+  );
+}

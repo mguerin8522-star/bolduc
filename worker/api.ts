@@ -1,0 +1,537 @@
+import { type Context, Hono } from 'hono';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import type { Account, Gift, Group, Home, Item, Member, PersonList, ReservableItem } from '../shared/types.ts';
+import { PAPER_COUNT } from '../shared/types.ts';
+import {
+  type Body, UserError, nameKey, readBirthday, readCode, readGroupName, readItem, readName, readPaper,
+} from './input.ts';
+import { DECOY_HASH, hashCode, hashToken, randomToken, verifyCode } from './security.ts';
+
+const DAY = 24 * 60 * 60 * 1000;
+const COOKIE = 'bolduc_session';
+/** Durée maximale acceptée par les navigateurs pour un cookie. */
+const SESSION_DAYS = 400;
+
+type PersonRow = {
+  id: string; name: string; code_hash: string; paper: number; birthday: string | null; is_admin: number;
+};
+type ItemRow = { id: string; title: string; url: string | null; price_cents: number | null; note: string | null };
+type GroupRow = { id: string; name: string; owner_id: string; invite_token: string };
+type AppEnv = { Variables: { me: PersonRow } };
+type Ctx = Context<AppEnv>;
+
+const PERSON = 'id, name, code_hash, paper, birthday, is_admin';
+const ITEM = 'i.id, i.title, i.url, i.price_cents, i.note';
+
+const toItem = (row: ItemRow): Item => ({
+  id: row.id, title: row.title, url: row.url, priceCents: row.price_cents, note: row.note,
+});
+
+export function createApi(storage: DurableObjectStorage, rescueCode?: string) {
+  const run = (query: string, ...values: SqlStorageValue[]) => storage.sql.exec(query, ...values).rowsWritten;
+  const all = <T extends Record<string, SqlStorageValue>>(query: string, ...values: SqlStorageValue[]) =>
+    storage.sql.exec<T>(query, ...values).toArray();
+  const one = <T extends Record<string, SqlStorageValue>>(query: string, ...values: SqlStorageValue[]) =>
+    all<T>(query, ...values)[0] as T | undefined;
+
+  // --- Règles communes -----------------------------------------------------
+
+  const shareGroup = (a: string, b: string) =>
+    !!one(
+      `SELECT 1 AS ok FROM memberships x JOIN memberships y ON y.group_id = x.group_id
+       WHERE x.person_id = ? AND y.person_id = ? LIMIT 1`, a, b,
+    );
+
+  /** Compte l'essai avant de vérifier le code, pour que des essais simultanés soient tous comptés. */
+  function throttle(key: string, max: number) {
+    const now = Date.now();
+    run('DELETE FROM attempts WHERE resets_at < ?', now);
+    const row = one<{ hits: number }>('SELECT hits FROM attempts WHERE key = ?', key);
+    if (row && row.hits >= max) {
+      throw new UserError(429, "Trop d'essais. Attends un quart d'heure avant de recommencer.");
+    }
+    run(
+      `INSERT INTO attempts (key, hits, resets_at) VALUES (?, 1, ?)
+       ON CONFLICT(key) DO UPDATE SET hits = hits + 1`, key, now + 15 * 60 * 1000,
+    );
+  }
+  const throttleIp = (c: Ctx) => throttle(`ip:${c.req.header('cf-connecting-ip') ?? 'local'}`, 40);
+
+  async function matchesCode(person: PersonRow | undefined, code: string) {
+    const ok = await verifyCode(code, person?.code_hash ?? DECOY_HASH);
+    if (!person) return false;
+    return ok || (!!person.is_admin && !!rescueCode && rescueCode.length >= 12 && code === rescueCode);
+  }
+
+  async function openSession(c: Ctx, personId: string) {
+    const token = randomToken();
+    const tokenHash = await hashToken(token);
+    run('DELETE FROM sessions WHERE renewed_at < ?', Date.now() - SESSION_DAYS * DAY);
+    run('INSERT INTO sessions (token_hash, person_id, renewed_at) VALUES (?, ?, ?)', tokenHash, personId, Date.now());
+    writeCookie(c, token);
+  }
+
+  const writeCookie = (c: Ctx, token: string) =>
+    setCookie(c, COOKIE, token, {
+      path: '/', httpOnly: true, sameSite: 'Lax', maxAge: SESSION_DAYS * 86400,
+      secure: new URL(c.req.url).protocol === 'https:',
+    });
+
+  async function currentPerson(c: Ctx) {
+    const token = getCookie(c, COOKIE);
+    if (!token) return undefined;
+    const tokenHash = await hashToken(token);
+    const session = one<{ person_id: string; renewed_at: number }>(
+      'SELECT person_id, renewed_at FROM sessions WHERE token_hash = ? AND renewed_at > ?',
+      tokenHash, Date.now() - SESSION_DAYS * DAY,
+    );
+    if (!session) return undefined;
+    if (session.renewed_at < Date.now() - 7 * DAY) {
+      run('UPDATE sessions SET renewed_at = ? WHERE token_hash = ?', Date.now(), tokenHash);
+      writeCookie(c, token);
+    }
+    return one<PersonRow>(`SELECT ${PERSON} FROM people WHERE id = ?`, session.person_id);
+  }
+
+  function assertNameFree(name: string, exceptId = '') {
+    if (one('SELECT 1 AS ok FROM people WHERE name_key = ? AND id <> ?', nameKey(name), exceptId)) {
+      throw new UserError(409, `« ${name} » est déjà pris. Ajoute une initiale, par exemple « ${name} B. ».`);
+    }
+  }
+
+  function createPerson(name: string, codeHash: string, isAdmin: boolean) {
+    assertNameFree(name);
+    const id = crypto.randomUUID();
+    // Le papier le moins utilisé, pour que chacun ait le sien tant qu'il en reste.
+    const used = new Map(all<{ paper: number; n: number }>('SELECT paper, COUNT(*) AS n FROM people GROUP BY paper').map((r) => [r.paper, r.n]));
+    const paper = Array.from({ length: PAPER_COUNT }, (_, i) => i).sort((a, b) => (used.get(a) ?? 0) - (used.get(b) ?? 0))[0];
+    run(
+      'INSERT INTO people (id, name, name_key, code_hash, paper, is_admin, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      id, name, nameKey(name), codeHash, paper, isAdmin ? 1 : 0, Date.now(),
+    );
+    return id;
+  }
+
+  function createGroup(name: string, ownerId: string) {
+    const id = crypto.randomUUID();
+    run(
+      'INSERT INTO groups (id, name, owner_id, invite_token, created_at) VALUES (?, ?, ?, ?, ?)',
+      id, name, ownerId, randomToken(16), Date.now(),
+    );
+    joinGroup(id, ownerId);
+    return id;
+  }
+
+  const joinGroup = (groupId: string, personId: string) =>
+    run('INSERT OR IGNORE INTO memberships (group_id, person_id, joined_at) VALUES (?, ?, ?)', groupId, personId, Date.now());
+
+  function leaveGroup(group: GroupRow, personId: string) {
+    run('DELETE FROM memberships WHERE group_id = ? AND person_id = ?', group.id, personId);
+    if (group.owner_id === personId) {
+      const heir = one<{ person_id: string }>(
+        'SELECT person_id FROM memberships WHERE group_id = ? ORDER BY joined_at, person_id LIMIT 1', group.id,
+      );
+      if (heir) run('UPDATE groups SET owner_id = ? WHERE id = ?', heir.person_id, group.id);
+      else run('DELETE FROM groups WHERE id = ?', group.id);
+    }
+    // Libère les réservations entre personnes qui ne se voient plus.
+    run(
+      `DELETE FROM reservations
+       WHERE (person_id = ? OR item_id IN (SELECT id FROM items WHERE person_id = ?))
+         AND NOT EXISTS (
+           SELECT 1 FROM items i
+           JOIN memberships owner ON owner.person_id = i.person_id
+           JOIN memberships giver ON giver.group_id = owner.group_id
+           WHERE i.id = reservations.item_id AND giver.person_id = reservations.person_id
+         )`, personId, personId,
+    );
+  }
+
+  const groupByInvite = (token: string) => {
+    const group = one<GroupRow>('SELECT id, name, owner_id, invite_token FROM groups WHERE invite_token = ?', token);
+    if (!group) throw new UserError(404, "Ce lien d'invitation n'est plus valable. Demande-en un nouveau.");
+    return group;
+  };
+
+  const groupOwnedBy = (groupId: string, personId: string) => {
+    const group = one<GroupRow>('SELECT id, name, owner_id, invite_token FROM groups WHERE id = ?', groupId);
+    if (!group || group.owner_id !== personId) throw new UserError(403, 'Seule la personne qui gère le groupe peut faire ça.');
+    return group;
+  };
+
+  const resetByToken = async (token: string) => {
+    const row = one<{ token_hash: string; person_id: string; name: string }>(
+      `SELECT r.token_hash, r.person_id, p.name FROM code_resets r JOIN people p ON p.id = r.person_id
+       WHERE r.token_hash = ? AND r.expires_at > ?`, await hashToken(token), Date.now(),
+    );
+    if (!row) throw new UserError(404, "Ce lien n'est plus valable. Demande-en un nouveau.");
+    return row;
+  };
+
+  /** L'idée d'une autre personne, si on a le droit de la voir. */
+  const visibleItem = (itemId: string, viewerId: string) => {
+    const item = one<{ person_id: string; removed_at: number | null }>('SELECT person_id, removed_at FROM items WHERE id = ?', itemId);
+    if (!item || item.person_id === viewerId || !shareGroup(viewerId, item.person_id)) {
+      throw new UserError(404, "Cette idée n'existe plus.");
+    }
+    return item;
+  };
+
+  // --- Application ---------------------------------------------------------
+
+  const app = new Hono<AppEnv>().basePath('/api');
+
+  app.onError((error, c) => {
+    if (error instanceof UserError) return c.json({ error: error.message }, error.status);
+    console.error(error);
+    return c.json({ error: "Un problème est survenu. Réessaie dans un instant." }, 500);
+  });
+  app.notFound((c) => c.json({ error: 'Adresse inconnue.' }, 404));
+
+  app.use(async (c, next) => {
+    // Refuse les écritures déclenchées depuis un autre site.
+    if (c.req.method !== 'GET') {
+      const origin = c.req.header('origin');
+      if (origin && origin !== new URL(c.req.url).origin) throw new UserError(403, 'Requête refusée.');
+    }
+    await next();
+    c.header('Cache-Control', 'no-store');
+  });
+
+  const readBody = async (c: Ctx): Promise<Body> => {
+    const body = await c.req.json().catch(() => null);
+    if (!body || typeof body !== 'object') throw new UserError(400, 'Requête incomplète.');
+    return body as Body;
+  };
+
+  // --- Sans être connecté --------------------------------------------------
+
+  app.get('/home', async (c) => {
+    const me = await currentPerson(c);
+    if (me) return c.json<Home>({ state: 'in', me: toMe(me), groups: groupsOf(me.id) });
+    const started = one('SELECT 1 AS ok FROM people LIMIT 1');
+    return c.json<Home>({ state: started ? 'out' : 'setup' });
+  });
+
+  app.post('/setup', async (c) => {
+    const body = await readBody(c);
+    const name = readName(body.name);
+    const groupName = readGroupName(body.groupName);
+    const codeHash = await hashCode(readCode(body.code));
+    const id = storage.transactionSync(() => {
+      if (one('SELECT 1 AS ok FROM people LIMIT 1')) throw new UserError(409, "L'application est déjà configurée.");
+      const personId = createPerson(name, codeHash, true);
+      createGroup(groupName, personId);
+      return personId;
+    });
+    await openSession(c, id);
+    return c.json({ ok: true });
+  });
+
+  app.post('/login', async (c) => {
+    const body = await readBody(c);
+    const key = nameKey(readName(body.name));
+    const code = typeof body.code === 'string' ? body.code.normalize('NFC').trim().slice(0, 100) : '';
+    throttleIp(c);
+    throttle(`nom:${key}`, 8);
+    const person = one<PersonRow>(`SELECT ${PERSON} FROM people WHERE name_key = ?`, key);
+    if (!(await matchesCode(person, code)) || !person) throw new UserError(401, 'Prénom ou code incorrect.');
+    run('DELETE FROM attempts WHERE key = ?', `nom:${key}`);
+    await openSession(c, person.id);
+    return c.json({ ok: true });
+  });
+
+  app.post('/logout', async (c) => {
+    const token = getCookie(c, COOKIE);
+    if (token) run('DELETE FROM sessions WHERE token_hash = ?', await hashToken(token));
+    deleteCookie(c, COOKIE, { path: '/' });
+    return c.json({ ok: true });
+  });
+
+  app.get('/invites/:token', (c) => {
+    const group = groupByInvite(c.req.param('token'));
+    const owner = one<{ name: string }>('SELECT name FROM people WHERE id = ?', group.owner_id);
+    return c.json({ id: group.id, groupName: group.name, ownerName: owner?.name ?? '' });
+  });
+
+  app.post('/invites/:token/register', async (c) => {
+    const body = await readBody(c);
+    const token = c.req.param('token');
+    throttleIp(c);
+    groupByInvite(token);
+    const name = readName(body.name);
+    const code = readCode(body.code);
+    assertNameFree(name);
+    const codeHash = await hashCode(code);
+    const id = storage.transactionSync(() => {
+      const group = groupByInvite(token);
+      const personId = createPerson(name, codeHash, false);
+      joinGroup(group.id, personId);
+      return personId;
+    });
+    await openSession(c, id);
+    return c.json({ ok: true });
+  });
+
+  app.get('/resets/:token', async (c) => c.json({ name: (await resetByToken(c.req.param('token'))).name }));
+
+  app.post('/resets/:token', async (c) => {
+    const code = readCode((await readBody(c)).code);
+    throttleIp(c);
+    const codeHash = await hashCode(code);
+    const reset = await resetByToken(c.req.param('token'));
+    storage.transactionSync(() => {
+      run('UPDATE people SET code_hash = ? WHERE id = ?', codeHash, reset.person_id);
+      run('DELETE FROM code_resets WHERE person_id = ?', reset.person_id);
+      run('DELETE FROM sessions WHERE person_id = ?', reset.person_id);
+      run('DELETE FROM attempts WHERE key = ?', `nom:${nameKey(reset.name)}`);
+    });
+    await openSession(c, reset.person_id);
+    return c.json({ ok: true });
+  });
+
+  // --- Tout ce qui suit exige d'être connecté ------------------------------
+
+  app.use(async (c, next) => {
+    const me = await currentPerson(c);
+    if (!me) throw new UserError(401, 'Reconnecte-toi pour continuer.');
+    c.set('me', me);
+    await next();
+  });
+
+  const toMe = (row: PersonRow) => ({
+    id: row.id, name: row.name, paper: row.paper, birthday: row.birthday, isAdmin: !!row.is_admin,
+  });
+
+  function groupsOf(personId: string): Group[] {
+    const groups = all<GroupRow>(
+      `SELECT g.id, g.name, g.owner_id, g.invite_token FROM groups g
+       JOIN memberships m ON m.group_id = g.id WHERE m.person_id = ? ORDER BY m.joined_at, g.id`, personId,
+    );
+    return groups.map((group) => ({
+      id: group.id,
+      name: group.name,
+      ownerId: group.owner_id,
+      ...(group.owner_id === personId ? { inviteToken: group.invite_token } : {}),
+      members: all<{ id: string; name: string; paper: number; birthday: string | null; ideas: number; taken: number }>(
+        `SELECT p.id, p.name, p.paper, p.birthday, COUNT(i.id) AS ideas, COUNT(r.item_id) AS taken
+         FROM memberships m JOIN people p ON p.id = m.person_id
+         LEFT JOIN items i ON i.person_id = p.id AND i.removed_at IS NULL
+         LEFT JOIN reservations r ON r.item_id = i.id
+         WHERE m.group_id = ? GROUP BY p.id ORDER BY p.name_key`, group.id,
+      ).map(({ taken, ...member }): Member =>
+        // Jamais le nombre d'idées réservées sur sa propre ligne : la surprise serait éventée.
+        member.id === personId ? member : { ...member, free: member.ideas - taken }),
+    }));
+  }
+
+  app.patch('/me', async (c) => {
+    const me = c.get('me');
+    const body = await readBody(c);
+    const name = readName(body.name);
+    const birthday = readBirthday(body.birthday);
+    const paper = readPaper(body.paper);
+    assertNameFree(name, me.id);
+    run('UPDATE people SET name = ?, name_key = ?, birthday = ?, paper = ? WHERE id = ?', name, nameKey(name), birthday, paper, me.id);
+    return c.json({ ok: true });
+  });
+
+  app.post('/me/code', async (c) => {
+    const me = c.get('me');
+    const body = await readBody(c);
+    const next = readCode(body.next);
+    throttle(`code:${me.id}`, 8);
+    const current = typeof body.current === 'string' ? body.current.normalize('NFC').trim().slice(0, 100) : '';
+    if (!(await matchesCode(me, current))) throw new UserError(400, 'Ton code actuel est incorrect.');
+    run('UPDATE people SET code_hash = ? WHERE id = ?', await hashCode(next), me.id);
+    // Déconnecte les autres appareils, puis rouvre une session sur celui-ci.
+    run('DELETE FROM sessions WHERE person_id = ?', me.id);
+    run('DELETE FROM attempts WHERE key = ?', `code:${me.id}`);
+    await openSession(c, me.id);
+    return c.json({ ok: true });
+  });
+
+  // --- Ma liste ------------------------------------------------------------
+
+  app.get('/items', (c) =>
+    c.json(all<ItemRow>(
+      `SELECT ${ITEM} FROM items i WHERE i.person_id = ? AND i.removed_at IS NULL ORDER BY i.created_at DESC, i.rowid DESC`, c.get('me').id,
+    ).map(toItem)));
+
+  app.post('/items', async (c) => {
+    const item = readItem(await readBody(c));
+    const id = crypto.randomUUID();
+    run(
+      'INSERT INTO items (id, person_id, title, url, price_cents, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      id, c.get('me').id, item.title, item.url, item.priceCents, item.note, Date.now(),
+    );
+    return c.json({ id }, 201);
+  });
+
+  const assertMine = (c: Ctx, itemId: string) => {
+    if (!one('SELECT 1 AS ok FROM items WHERE id = ? AND person_id = ?', itemId, c.get('me').id)) {
+      throw new UserError(404, "Cette idée n'existe plus.");
+    }
+  };
+
+  app.patch('/items/:id', async (c) => {
+    const id = c.req.param('id');
+    const item = readItem(await readBody(c));
+    assertMine(c, id);
+    run('UPDATE items SET title = ?, url = ?, price_cents = ?, note = ? WHERE id = ?', item.title, item.url, item.priceCents, item.note, id);
+    return c.json({ ok: true });
+  });
+
+  app.delete('/items/:id', (c) => {
+    const id = c.req.param('id');
+    assertMine(c, id);
+    // Gardée en base : on peut annuler, et la personne qui l'avait réservée doit être prévenue.
+    run('UPDATE items SET removed_at = ? WHERE id = ? AND removed_at IS NULL', Date.now(), id);
+    run(
+      'DELETE FROM items WHERE removed_at < ? AND id NOT IN (SELECT item_id FROM reservations)', Date.now() - 30 * DAY,
+    );
+    return c.json({ ok: true });
+  });
+
+  app.post('/items/:id/restore', (c) => {
+    const id = c.req.param('id');
+    assertMine(c, id);
+    run('UPDATE items SET removed_at = NULL WHERE id = ?', id);
+    return c.json({ ok: true });
+  });
+
+  // --- Les listes des autres -----------------------------------------------
+
+  app.get('/people/:id', (c) => {
+    const me = c.get('me');
+    const id = c.req.param('id');
+    const person = one<PersonRow>(`SELECT ${PERSON} FROM people WHERE id = ?`, id);
+    // Sa propre liste passe par /items, qui ne contient aucune réservation.
+    if (!person || id === me.id || !shareGroup(me.id, id)) throw new UserError(404, "Cette liste n'est pas visible.");
+
+    const rows = all<ItemRow & { giver_id: string | null; giver_name: string | null; giver_paper: number | null }>(
+      `SELECT ${ITEM}, r.person_id AS giver_id, g.name AS giver_name, g.paper AS giver_paper
+       FROM items i LEFT JOIN reservations r ON r.item_id = i.id LEFT JOIN people g ON g.id = r.person_id
+       WHERE i.person_id = ? AND i.removed_at IS NULL ORDER BY i.created_at DESC, i.rowid DESC`, id,
+    );
+    const items = rows.map((row): ReservableItem => {
+      if (!row.giver_id) return { ...toItem(row), reservation: null };
+      const mine = row.giver_id === me.id;
+      const known = mine || shareGroup(me.id, row.giver_id);
+      return { ...toItem(row), reservation: { mine, by: known ? { name: row.giver_name!, paper: row.giver_paper! } : null } };
+    });
+    return c.json<PersonList>({ id, name: person.name, paper: person.paper, birthday: person.birthday, items });
+  });
+
+  app.post('/items/:id/reservation', (c) => {
+    const me = c.get('me');
+    const id = c.req.param('id');
+    if (visibleItem(id, me.id).removed_at) throw new UserError(409, "Cette idée vient d'être retirée de la liste.");
+    const taken = one<{ person_id: string }>('SELECT person_id FROM reservations WHERE item_id = ?', id);
+    if (taken && taken.person_id !== me.id) throw new UserError(409, "Quelqu'un vient de réserver cette idée.");
+    if (!taken) run('INSERT INTO reservations (item_id, person_id, created_at) VALUES (?, ?, ?)', id, me.id, Date.now());
+    return c.json({ ok: true });
+  });
+
+  app.delete('/items/:id/reservation', (c) => {
+    run('DELETE FROM reservations WHERE item_id = ? AND person_id = ?', c.req.param('id'), c.get('me').id);
+    return c.json({ ok: true });
+  });
+
+  app.get('/gifts', (c) =>
+    c.json(all<ItemRow & { removed_at: number | null; person_id: string; person_name: string; person_paper: number }>(
+      `SELECT ${ITEM}, i.removed_at, p.id AS person_id, p.name AS person_name, p.paper AS person_paper
+       FROM reservations r JOIN items i ON i.id = r.item_id JOIN people p ON p.id = i.person_id
+       WHERE r.person_id = ? ORDER BY p.name_key, r.created_at`, c.get('me').id,
+    ).map((row): Gift => ({
+      ...toItem(row),
+      person: { id: row.person_id, name: row.person_name, paper: row.person_paper },
+      removed: row.removed_at !== null,
+    }))));
+
+  // --- Groupes -------------------------------------------------------------
+
+  app.post('/groups', async (c) => {
+    const name = readGroupName((await readBody(c)).name);
+    const id = storage.transactionSync(() => createGroup(name, c.get('me').id));
+    return c.json({ id }, 201);
+  });
+
+  app.patch('/groups/:id', async (c) => {
+    const name = readGroupName((await readBody(c)).name);
+    const group = groupOwnedBy(c.req.param('id'), c.get('me').id);
+    run('UPDATE groups SET name = ? WHERE id = ?', name, group.id);
+    return c.json({ ok: true });
+  });
+
+  app.post('/groups/:id/invite', (c) => {
+    const group = groupOwnedBy(c.req.param('id'), c.get('me').id);
+    run('UPDATE groups SET invite_token = ? WHERE id = ?', randomToken(16), group.id);
+    return c.json({ ok: true });
+  });
+
+  app.delete('/groups/:id/members/:personId', (c) => {
+    const me = c.get('me');
+    const personId = c.req.param('personId');
+    const group = one<GroupRow>(
+      `SELECT g.id, g.name, g.owner_id, g.invite_token FROM groups g JOIN memberships m ON m.group_id = g.id
+       WHERE g.id = ? AND m.person_id = ?`, c.req.param('id'), me.id,
+    );
+    if (!group) throw new UserError(404, "Ce groupe n'existe plus.");
+    if (personId !== me.id && group.owner_id !== me.id) {
+      throw new UserError(403, 'Seule la personne qui gère le groupe peut faire ça.');
+    }
+    storage.transactionSync(() => leaveGroup(group, personId));
+    return c.json({ ok: true });
+  });
+
+  app.post('/invites/:token/join', (c) => {
+    const group = groupByInvite(c.req.param('token'));
+    joinGroup(group.id, c.get('me').id);
+    return c.json({ ok: true });
+  });
+
+  // --- Administration des comptes ------------------------------------------
+
+  app.use('/accounts/*', async (c, next) => {
+    if (!c.get('me').is_admin) throw new UserError(403, "Réservé à la personne qui administre l'application.");
+    await next();
+  });
+
+  app.get('/accounts/all', (c) =>
+    c.json(all<{ id: string; name: string; paper: number; is_admin: number; groups: string | null }>(
+      `SELECT p.id, p.name, p.paper, p.is_admin,
+         (SELECT json_group_array(g.name) FROM memberships m JOIN groups g ON g.id = m.group_id WHERE m.person_id = p.id) AS groups
+       FROM people p ORDER BY p.name_key`,
+    ).map((row): Account => ({
+      id: row.id, name: row.name, paper: row.paper, isAdmin: !!row.is_admin, groups: JSON.parse(row.groups ?? '[]'),
+    }))));
+
+  app.post('/accounts/:id/reset', async (c) => {
+    const id = c.req.param('id');
+    const token = randomToken();
+    const tokenHash = await hashToken(token);
+    if (!one('SELECT 1 AS ok FROM people WHERE id = ?', id)) throw new UserError(404, "Ce compte n'existe plus.");
+    storage.transactionSync(() => {
+      run('DELETE FROM code_resets WHERE person_id = ? OR expires_at < ?', id, Date.now());
+      run('INSERT INTO code_resets (token_hash, person_id, expires_at) VALUES (?, ?, ?)', tokenHash, id, Date.now() + 7 * DAY);
+    });
+    return c.json({ token });
+  });
+
+  app.delete('/accounts/:id', (c) => {
+    const id = c.req.param('id');
+    if (id === c.get('me').id) throw new UserError(400, 'Tu ne peux pas supprimer ton propre compte administrateur.');
+    storage.transactionSync(() => {
+      const groups = all<GroupRow>(
+        `SELECT g.id, g.name, g.owner_id, g.invite_token FROM groups g JOIN memberships m ON m.group_id = g.id
+         WHERE m.person_id = ?`, id,
+      );
+      for (const group of groups) leaveGroup(group, id);
+      run('DELETE FROM people WHERE id = ?', id);
+    });
+    return c.json({ ok: true });
+  });
+
+  return app;
+}

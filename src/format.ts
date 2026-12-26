@@ -1,0 +1,31 @@
+const euros = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', trailingZeroDisplay: 'stripIfInteger' });
+const dayMonth = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+
+export const formatPrice = (cents: number) => euros.format(cents / 100);
+
+export const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count > 1 ? many : one}`;
+
+/** Le nom du site suffit pour savoir où mène un lien. */
+export const siteName = (url: string) => new URL(url).hostname.replace(/^www\./, '');
+
+export function daysUntil(birthday: string, today = new Date()) {
+  const [month, day] = birthday.split('-').map(Number);
+  const start = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  let next = Date.UTC(today.getFullYear(), month - 1, day);
+  if (next < start) next = Date.UTC(today.getFullYear() + 1, month - 1, day);
+  return Math.round((next - start) / 86_400_000);
+}
+
+export const formatBirthday = (birthday: string) => {
+  const [month, day] = birthday.split('-').map(Number);
+  const date = dayMonth.format(Date.UTC(2000, month - 1, day));
+  return day === 1 ? date.replace(/^1 /, '1er ') : date;
+};
+
+/** Uniquement à l'approche de la date. */
+export function birthdaySoon(birthday: string | null) {
+  if (!birthday) return null;
+  const days = daysUntil(birthday);
+  if (days > 30) return null;
+  return days === 0 ? "aujourd'hui" : days === 1 ? 'demain' : `dans ${days} jours`;
+}

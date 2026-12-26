@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Ce nom devient le début de l'adresse : https://bolduc.<ton-compte>.workers.dev
+  "name": "bolduc",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // Les pages sont construites automatiquement avant chaque déploiement.
+  "build": { "command": "npx vite build", "watch_dir": ["src", "shared", "public"] },
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  // Toutes les données vivent dans un seul objet SQLite, créé au premier déploiement.
+  "durable_objects": {
+    "bindings": [{ "name": "STORE", "class_name": "Store" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Store"] }],
+  "observability": { "enabled": true }
+}

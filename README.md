@@ -1,1 +1,54 @@
-# bolduc
+# Bolduc
+
+Nos listes de cadeaux pour Noël et les anniversaires. Chacun remplit la sienne au fil de l'année, les autres y piochent.
+
+- Une idée : un nom, et si on veut un lien vers le produit, un prix et des précisions.
+- **Je l'offre** réserve un cadeau. Les autres voient qu'il est pris et par qui ; la personne qui le recevra ne voit rien.
+- Plusieurs groupes possibles (famille, belle-famille, amis). Chacun garde une seule liste, visible dans tous ses groupes.
+- Pas d'adresse e-mail : on entre par un lien d'invitation, puis avec son prénom et un code personnel.
+- Fonctionne dans le navigateur, sur ordinateur et sur téléphone.
+
+## Mettre en ligne (gratuit, une seule fois)
+
+1. Crée un compte sur [cloudflare.com](https://dash.cloudflare.com/sign-up). L'offre gratuite suffit, sans carte bancaire.
+2. Dans **Workers & Pages**, crée une application à partir d'un dépôt GitHub existant, autorise Cloudflare à lire ce dépôt et choisis-le.
+3. Garde le nom `bolduc` et la commande de déploiement proposée, `npx wrangler deploy`. Laisse la commande de build vide. Lance le déploiement.
+4. **Ouvre tout de suite l'adresse affichée** (`https://bolduc.<ton-compte>.workers.dev`) et crée ton compte : la première personne qui arrive administre l'application.
+
+Ensuite, chaque modification envoyée sur la branche principale est mise en ligne automatiquement, sans toucher aux données.
+
+## Faire venir ses proches
+
+Ouvre ton groupe avec **Gérer**, puis envoie le lien d'invitation. Toute personne qui a ce lien peut entrer : s'il circule trop, **Changer le lien** annule l'ancien.
+
+Pour retrouver l'application comme les autres sur un téléphone :
+
+- iPhone, dans Safari : Partager, puis **Sur l'écran d'accueil** ;
+- Android, dans Chrome : menu ⋮, puis **Ajouter à l'écran d'accueil**. On peut alors partager une page de boutique directement vers Bolduc.
+
+## Dépannage
+
+**Un proche a oublié son code.** Mon profil → Comptes → **Nouveau code**, et envoie-lui le lien.
+
+**Tu as oublié le tien.** Dans Cloudflare, ouvre l'application `bolduc`, puis ses réglages de variables et secrets. Ajoute un *secret* nommé `CODE_SECOURS`, d'au moins 12 caractères. Connecte-toi avec ton prénom et ce secret comme code, change ton code dans Mon profil en donnant ce même secret comme code actuel, puis supprime le secret.
+
+## Modifier l'application
+
+Il faut Node.js 22.19 ou plus récent.
+
+```
+npm install
+npm run dev      # http://localhost:8787, avec une base locale
+npm test         # le serveur, dans le vrai moteur de Cloudflare
+npm run check    # vérification des types
+```
+
+| Dossier | Contenu |
+| --- | --- |
+| `src/` | L'interface (React). Les papiers cadeaux sont dans `src/papers/`. |
+| `worker/` | Le serveur et la base SQLite, dans un seul Durable Object. |
+| `shared/` | Les types communs aux deux. |
+| `test/` | Les tests. `surprise.test.ts` garantit qu'aucune réservation n'est révélée. |
+
+Pour changer la base, ajoute une étape à la fin de `MIGRATIONS` dans `worker/schema.ts`.
+Pour changer le nom, cherche « Bolduc » dans `index.html`, `public/manifest.webmanifest` et `src/`.

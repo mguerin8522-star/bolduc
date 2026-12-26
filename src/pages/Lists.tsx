@@ -1,0 +1,75 @@
+import { useState } from 'react';
+import type { Member } from '../../shared/types.ts';
+import { post, useAction } from '../api.ts';
+import type { Session } from '../App.tsx';
+import { birthdaySoon, plural } from '../format.ts';
+import { Link, navigate } from '../router.tsx';
+import { Dialog, Field, Icon, Patch, Problem, onFormSubmit } from '../ui.tsx';
+
+/** Les proches, groupe par groupe. Colonne de gauche sur ordinateur, page entière sur téléphone. */
+export function Lists({ session }: { session: Session }) {
+  const [creating, setCreating] = useState(false);
+  return (
+    <>
+      {session.groups.map((group) => {
+        const others = group.members.filter((member) => member.id !== session.me.id);
+        return (
+          <section className="group" key={group.id}>
+            <div className="group-head">
+              <h2>{group.name}</h2>
+              <Link to={`/groupes/${group.id}`} aria-label={`Gérer le groupe ${group.name}`}>Gérer</Link>
+            </div>
+            {others.map((member) => <MemberRow key={member.id} member={member} />)}
+            {!others.length && (
+              <p className="hint">
+                Il n'y a que toi ici. {group.inviteToken && <Link to={`/groupes/${group.id}`}>Inviter des proches</Link>}
+              </p>
+            )}
+          </section>
+        );
+      })}
+      {!session.groups.length && <p className="hint">Tu n'es dans aucun groupe. Crée le tien, ou ouvre un lien d'invitation.</p>}
+      <button type="button" className="quiet" onClick={() => setCreating(true)}><Icon name="plus" />Nouveau groupe</button>
+      {creating && <NewGroup onClose={() => setCreating(false)} />}
+    </>
+  );
+}
+
+function MemberRow({ member }: { member: Member }) {
+  const soon = birthdaySoon(member.birthday);
+  const status = member.ideas === 0 ? 'Pas encore d’idée'
+    : member.free === 0 ? `${plural(member.ideas, 'idée')}, tout est réservé`
+    : member.free === member.ideas ? plural(member.ideas, 'idée')
+    : `${plural(member.ideas, 'idée')}, ${plural(member.free!, 'libre')}`;
+  return (
+    <Link to={`/listes/${member.id}`} className="row">
+      <Patch paper={member.paper} name={member.name} />
+      <span className="row-text">
+        <strong>{member.name}</strong>
+        <small>{status}</small>
+        {soon && <small className="soon">Anniversaire {soon}</small>}
+      </span>
+    </Link>
+  );
+}
+
+function NewGroup({ onClose }: { onClose: () => void }) {
+  const { run, busy, error } = useAction();
+  const submit = onFormSubmit(async ({ name }) => {
+    let id = '';
+    if (await run(async () => { id = (await post<{ id: string }>('/groups', { name })).id; })) {
+      onClose();
+      navigate(`/groupes/${id}`);
+    }
+  });
+  return (
+    <Dialog title="Nouveau groupe" onClose={onClose}>
+      <form onSubmit={submit}>
+        <Field label="Nom du groupe" name="name" required maxLength={40} placeholder="Belle-famille" autoComplete="off"
+          hint="Ta liste sera visible par toutes les personnes du groupe." />
+        <Problem>{error}</Problem>
+        <div className="actions"><button className="primary" disabled={busy}>Créer le groupe</button></div>
+      </form>
+    </Dialog>
+  );
+}

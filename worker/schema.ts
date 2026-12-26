@@ -1,0 +1,78 @@
+/**
+ * Chaque entrée est appliquée une seule fois, dans l'ordre. Pour faire évoluer la
+ * base, ajoute une entrée à la fin : ne modifie jamais celles qui sont déjà en ligne.
+ */
+const MIGRATIONS = [
+  `
+  CREATE TABLE people (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    name_key TEXT NOT NULL UNIQUE,
+    code_hash TEXT NOT NULL,
+    paper INTEGER NOT NULL DEFAULT 0,
+    birthday TEXT,
+    is_admin INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE groups (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    owner_id TEXT NOT NULL REFERENCES people(id),
+    invite_token TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE memberships (
+    group_id TEXT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    joined_at INTEGER NOT NULL,
+    PRIMARY KEY (group_id, person_id)
+  );
+  CREATE INDEX memberships_by_person ON memberships(person_id);
+  CREATE TABLE items (
+    id TEXT PRIMARY KEY,
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    url TEXT,
+    price_cents INTEGER,
+    note TEXT,
+    created_at INTEGER NOT NULL,
+    removed_at INTEGER
+  );
+  CREATE INDEX items_by_person ON items(person_id, removed_at);
+  -- item_id en clé primaire : un cadeau ne peut être réservé qu'une fois.
+  CREATE TABLE reservations (
+    item_id TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX reservations_by_person ON reservations(person_id);
+  CREATE TABLE sessions (
+    token_hash TEXT PRIMARY KEY,
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    renewed_at INTEGER NOT NULL
+  );
+  CREATE INDEX sessions_by_person ON sessions(person_id);
+  CREATE TABLE code_resets (
+    token_hash TEXT PRIMARY KEY,
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    expires_at INTEGER NOT NULL
+  );
+  CREATE TABLE attempts (
+    key TEXT PRIMARY KEY,
+    hits INTEGER NOT NULL,
+    resets_at INTEGER NOT NULL
+  );
+  `,
+];
+
+export function migrate(storage: DurableObjectStorage) {
+  storage.sql.exec('CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)');
+  const row = storage.sql.exec<{ version: number }>('SELECT version FROM schema_version').toArray()[0];
+  const current = row?.version ?? 0;
+  if (current >= MIGRATIONS.length) return;
+  storage.transactionSync(() => {
+    for (const sql of MIGRATIONS.slice(current)) storage.sql.exec(sql);
+    storage.sql.exec('DELETE FROM schema_version');
+    storage.sql.exec('INSERT INTO schema_version (version) VALUES (?)', MIGRATIONS.length);
+  });
+}

@@ -1,0 +1,95 @@
+import { MIN_CODE, PAPER_COUNT } from '../shared/types.ts';
+
+/** Erreur dont le message est destiné à être affiché tel quel. */
+export class UserError extends Error {
+  status: 400 | 401 | 403 | 404 | 409 | 429;
+  constructor(status: UserError['status'], message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export type Body = Record<string, unknown>;
+
+const clean = (value: unknown) => (typeof value === 'string' ? value.normalize('NFC').trim() : '');
+const oneLine = (value: unknown) => clean(value).replace(/\s+/g, ' ');
+
+function bounded(value: string, max: number, missing: string, label: string) {
+  if (!value) throw new UserError(400, missing);
+  if (value.length > max) throw new UserError(400, `${label} : ${max} caractères maximum.`);
+  return value;
+}
+
+export const readName = (value: unknown) => bounded(oneLine(value), 40, 'Indique ton prénom.', 'Prénom');
+export const readGroupName = (value: unknown) =>
+  bounded(oneLine(value), 40, 'Donne un nom au groupe.', 'Nom du groupe');
+
+/** « Élodie » et « elodie » désignent la même personne. */
+export const nameKey = (name: string) =>
+  name.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+const isSequence = (code: string) => {
+  const steps = [...code].slice(1).map((c, i) => c.charCodeAt(0) - code.charCodeAt(i));
+  return steps.every((step) => step === steps[0] && Math.abs(step) <= 1);
+};
+
+export function readCode(value: unknown) {
+  const code = clean(value);
+  if (code.length < MIN_CODE) throw new UserError(400, `Choisis un code d'au moins ${MIN_CODE} caractères.`);
+  if (code.length > 100) throw new UserError(400, 'Code : 100 caractères maximum.');
+  if (isSequence(code)) throw new UserError(400, 'Ce code est trop facile à deviner. Évite les suites comme 123456.');
+  return code;
+}
+
+export function readItem(body: Body) {
+  return {
+    title: bounded(oneLine(body.title), 120, "Donne un nom à l'idée.", "Nom de l'idée"),
+    url: readUrl(body.url),
+    priceCents: readPrice(body.price),
+    note: readNote(body.note),
+  };
+}
+
+function readUrl(value: unknown) {
+  const raw = clean(value);
+  if (!raw) return null;
+  const candidate = /^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`;
+  const url = URL.canParse(candidate) ? new URL(candidate) : null;
+  // Seuls http et https : un lien « javascript: » s'exécuterait chez la personne qui clique.
+  if (!url || !/^https?:$/.test(url.protocol) || !url.hostname.includes('.') || url.href.length > 2000) {
+    throw new UserError(400, "Ce lien n'est pas valide. Copie l'adresse complète de la page du produit.");
+  }
+  return url.href;
+}
+
+function readPrice(value: unknown) {
+  const raw = clean(value).replace(/[\s€\u202f\u00a0]/g, '').replace(',', '.');
+  if (!raw) return null;
+  if (!/^\d{1,6}(\.\d{1,2})?$/.test(raw)) throw new UserError(400, 'Écris le prix en chiffres, par exemple 25 ou 24,90.');
+  return Math.round(Number(raw) * 100);
+}
+
+function readNote(value: unknown) {
+  const note = clean(value);
+  if (note.length > 500) throw new UserError(400, 'Précisions : 500 caractères maximum.');
+  return note || null;
+}
+
+export function readBirthday(value: unknown) {
+  const raw = clean(value);
+  if (!raw) return null;
+  const [, month, day] = raw.match(/^(\d{2})-(\d{2})$/) ?? [];
+  // 2000 est bissextile : le 29 février est accepté.
+  const date = new Date(Date.UTC(2000, Number(month) - 1, Number(day)));
+  if (!month || date.getUTCMonth() !== Number(month) - 1 || date.getUTCDate() !== Number(day)) {
+    throw new UserError(400, "Cette date d'anniversaire n'existe pas.");
+  }
+  return raw;
+}
+
+export function readPaper(value: unknown) {
+  if (!Number.isInteger(value) || (value as number) < 0 || (value as number) >= PAPER_COUNT) {
+    throw new UserError(400, 'Ce papier cadeau est inconnu.');
+  }
+  return value as number;
+}
