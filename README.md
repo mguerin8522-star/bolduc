@@ -36,6 +36,12 @@ Pour retrouver l'application comme les autres sur un téléphone (l'application 
 - iPhone, dans Safari : Partager, puis **Sur l'écran d'accueil** ;
 - Android, dans Chrome : menu ⋮, puis **Ajouter à l'écran d'accueil**. On peut alors partager une page de boutique directement vers Bolduc.
 
+## Sécurité et textes légaux
+
+- **Signaler ou bloquer** se trouve en bas de la liste de chaque personne. Les signalements arrivent dans **Mon profil → Signalements** de la personne qui administre.
+- Chacun peut supprimer son compte sur `/suppression`, avec ou sans l'application installée.
+- `/confidentialite` et `/conditions` sont des **projets**, dans `src/pages/Legal.tsx`. Avant une ouverture au public : renseigner `CONTACT`, faire relire les textes, puis passer `DRAFT` à `false`. Toute nouvelle donnée enregistrée doit y être décrite.
+
 ## Notifications
 
 Chacun les accepte une fois par appareil, depuis **Ma liste** ou **Mon profil → Notifications**. Sur iPhone et iPad, il faut d'abord ajouter Bolduc à l'écran d'accueil et l'ouvrir par son icône.

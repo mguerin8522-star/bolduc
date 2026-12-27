@@ -5,6 +5,7 @@ import type { Session } from '../App.tsx';
 import { birthdaySoon, formatBirthday, formatDay, people, plural } from '../format.ts';
 import { ItemDetails } from '../ItemDetails.tsx';
 import { Link } from '../router.tsx';
+import { ReportOrBlock } from './Safety.tsx';
 import { Icon, Parcel, Pending, Problem, notify, useTitle } from '../ui.tsx';
 
 export function PersonPage({ session, id }: { session: Session; id: string }) {
@@ -27,6 +28,7 @@ export function PersonPage({ session, id }: { session: Session; id: string }) {
         {person.items.map((item) => <Wish key={item.id} item={item} personId={id} me={session.me} />)}
       </ul>
       <AskIdeas person={person} />
+      <ReportOrBlock person={person} />
     </>
   );
 }

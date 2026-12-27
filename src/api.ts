@@ -91,7 +91,7 @@ function tidyCopies(home: Home) {
     dropCopies();
     dropAllDrafts();
   }
-  const visible = new Set(home.groups.flatMap((group) => group.members.map((member) => `/people/${member.id}`)));
+  const visible = new Set(home.groups.flatMap((group) => group.members.filter((member) => !member.apart).map((member) => `/people/${member.id}`)));
   dropCopies((path) => !path.startsWith('/people/') || visible.has(path));
 }
 
@@ -134,7 +134,7 @@ let preparedAt = 0;
 export async function prepare(home: Home) {
   if (home.state !== 'in' || Date.now() - preparedAt < 30 * 60 * 1000) return;
   preparedAt = Date.now();
-  const others = new Set(home.groups.flatMap((group) => group.members.map((member) => member.id)));
+  const others = new Set(home.groups.flatMap((group) => group.members.filter((member) => !member.apart).map((member) => member.id)));
   others.delete(home.me.id);
   // L'une après l'autre, pour ne pas gêner ce que la personne est en train de faire.
   for (const path of ['/items', '/gifts', ...[...others].map((id) => `/people/${id}`)]) {

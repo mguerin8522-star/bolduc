@@ -3,6 +3,7 @@ import type { Home, Invite } from '../../shared/types.ts';
 import { MIN_CODE } from '../../shared/types.ts';
 import { forget, post, useAction, useApi } from '../api.ts';
 import { navigate } from '../router.tsx';
+import { Agreement, LegalLinks } from './Legal.tsx';
 import { CodeField, Field, Pending, Problem, onFormSubmit, useTitle } from '../ui.tsx';
 
 /** Écrans hors connexion : une étiquette posée sur un grand paquet. */
@@ -14,6 +15,7 @@ function Cover({ title, paper = 0, children }: { title: string; paper?: number; 
         <p className="brand">Bolduc</p>
         <h1>{title}</h1>
         {children}
+        <LegalLinks />
       </div>
     </main>
   );
@@ -36,13 +38,14 @@ export function Setup() {
         <CodeField label="Ton code" autoComplete="new-password" hint={NEW_CODE_HINT} />
         <Field label="Nom du premier groupe" name="groupName" required maxLength={40} defaultValue="Famille" autoComplete="off" hint="Tu pourras en créer d'autres ensuite." />
         <Problem>{error}</Problem>
+        <Agreement />
         <div className="actions"><button className="primary wide" disabled={busy}>Commencer</button></div>
       </form>
     </Cover>
   );
 }
 
-function LoginForm() {
+export function LoginForm() {
   const { run, busy, error } = useAction();
   const submit = onFormSubmit(async (values) => {
     await run(async () => { await post('/login', values); await forget(); });
@@ -121,6 +124,7 @@ export function Invitation({ token, home }: { token: string; home: Exclude<Home,
             <NameField hint="Celui que tes proches reconnaîtront." />
             <CodeField label="Choisis un code" autoComplete="new-password" hint={NEW_CODE_HINT} />
             <Problem>{error}</Problem>
+            <Agreement />
             <div className="actions"><button className="primary wide" disabled={busy}>{invite.id ? 'Rejoindre le groupe' : 'Créer mon compte'}</button></div>
           </form>
         </>

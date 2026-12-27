@@ -5,6 +5,7 @@ import { formatMoment } from './format.ts';
 import { syncDevice } from './notifications.tsx';
 import { Gifts } from './pages/Gifts.tsx';
 import { GroupPage } from './pages/GroupPage.tsx';
+import { Deletion, Privacy, Terms } from './pages/Legal.tsx';
 import { Lists } from './pages/Lists.tsx';
 import { MyList } from './pages/MyList.tsx';
 import { PersonPage } from './pages/PersonPage.tsx';
@@ -25,9 +26,13 @@ export function App() {
   useEffect(() => {
     if (myId) void syncDevice();
   }, [myId]);
+  const [, page, id] = path.split('/');
+  // Lisibles par tout le monde, avec ou sans compte.
+  if (page === 'confidentialite') return <Privacy />;
+  if (page === 'conditions') return <Terms />;
+  if (page === 'suppression') return <Deletion home={home} />;
   if (!home) return <main className="lonely"><Pending error={error} /></main>;
 
-  const [, page, id] = path.split('/');
   if (page === 'code' && id) return <NewCode token={id} />;
   if (page === 'invitation' && id && home.state !== 'setup') return <Invitation token={id} home={home} />;
   if (home.state === 'setup') return <Setup />;
@@ -83,12 +88,13 @@ function Navigation({ session }: { session: Session }) {
         <Tab to="/" icon="list" alerts={session.asks.length} about="en attente de tes idées">Ma liste</Tab>
         <span className="mobile-only"><Tab to="/listes" icon="people" also={page === 'listes' || page === 'groupes'}>Les listes</Tab></span>
         <Tab to="/a-offrir" icon="bag" alerts={session.alerts}>À offrir</Tab>
-        <span className="mobile-only"><Tab to="/profil" icon="person">Profil</Tab></span>
+        <span className="mobile-only"><Tab to="/profil" icon="person" alerts={session.reports} about="à traiter">Profil</Tab></span>
       </div>
       <div className="desktop-only directory"><Lists session={session} /></div>
       <Link to="/profil" className="row desktop-only me">
         <Patch paper={session.me.paper} name={session.me.name} />
         <span className="row-text"><strong>{session.me.name}</strong><small>Mon profil</small></span>
+        {session.reports > 0 && <span className="badge">{session.reports}<span className="hidden-text"> à traiter</span></span>}
       </Link>
     </nav>
   );

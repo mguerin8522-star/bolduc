@@ -1,4 +1,4 @@
-import { MIN_CODE, PAPER_COUNT } from '../shared/types.ts';
+import { MIN_CODE, PAPER_COUNT, REPORT_REASONS } from '../shared/types.ts';
 
 /** Erreur dont le message est destiné à être affiché tel quel. */
 export class UserError extends Error {
@@ -57,6 +57,18 @@ export function readAudience(value: unknown): string[] | null | undefined {
     throw new UserError(400, 'Requête incomplète.');
   }
   return value;
+}
+
+export function readReport(body: Body) {
+  const { personId, itemId, reason, details } = body;
+  if (typeof personId !== 'string' || typeof reason !== 'string' || !Object.hasOwn(REPORT_REASONS, reason)) {
+    throw new UserError(400, 'Choisis la raison du signalement.');
+  }
+  return {
+    personId, reason,
+    itemId: typeof itemId === 'string' && itemId ? itemId : null,
+    details: typeof details === 'string' ? details.normalize('NFC').trim().slice(0, 1000) || null : null,
+  };
 }
 
 /** Les seuls services de notification des navigateurs : le serveur n'écrit jamais ailleurs. */

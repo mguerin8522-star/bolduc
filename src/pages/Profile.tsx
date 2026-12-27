@@ -4,6 +4,8 @@ import { MIN_CODE } from '../../shared/types.ts';
 import { del, forget, patch, post, refresh, useAction, useApi } from '../api.ts';
 import type { Session } from '../App.tsx';
 import { InstallSection } from '../install.tsx';
+import { LegalLinks } from './Legal.tsx';
+import { BlockedPeople, Reports } from './Safety.tsx';
 import { NotificationsSection, forgetDevice, syncDevice } from '../notifications.tsx';
 import { navigate } from '../router.tsx';
 import {
@@ -61,11 +63,14 @@ export function Profile({ session: { me } }: { session: Session }) {
       <InstallSection />
       <NotificationsSection />
       <ChangeCode name={me.name} />
+      <BlockedPeople />
       {me.isAdmin && <SiteInvite />}
+      {me.isAdmin && <Reports />}
       {me.isAdmin && <Accounts myId={me.id} />}
 
       <section>
         <button type="button" className="plain" onClick={() => void post('/logout').then(async () => { await forgetDevice(); await forget(); navigate('/'); }, (failure: Error) => notify(failure.message))}>Se déconnecter</button>
+        <LegalLinks />
       </section>
     </>
   );

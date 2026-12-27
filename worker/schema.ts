@@ -126,6 +126,29 @@ export const MIGRATIONS = [
   );
   CREATE INDEX push_devices_by_person ON push_devices(person_id);
   `,
+  // Blocages entre membres, et signalements pour la personne qui administre.
+  `
+  CREATE TABLE blocks (
+    blocker_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    blocked_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (blocker_id, blocked_id)
+  );
+  CREATE INDEX blocks_by_blocked ON blocks(blocked_id);
+  CREATE TABLE reports (
+    id TEXT PRIMARY KEY,
+    reporter_id TEXT REFERENCES people(id) ON DELETE SET NULL,
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    item_id TEXT,
+    -- L'idée telle qu'elle était au moment du signalement (JSON).
+    item TEXT,
+    reason TEXT NOT NULL,
+    details TEXT,
+    created_at INTEGER NOT NULL,
+    closed_at INTEGER
+  );
+  CREATE INDEX reports_by_person ON reports(person_id);
+  `,
 ];
 
 export function migrate(storage: DurableObjectStorage) {

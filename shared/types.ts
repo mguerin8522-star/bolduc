@@ -17,6 +17,8 @@ export type Member = {
   ideas: number;
   /** Autorisé à envoyer le lien du groupe. La personne qui gère le groupe le peut toujours. */
   canInvite: boolean;
+  /** L'un de vous deux a bloqué l'autre : vos listes sont invisibles l'une pour l'autre. */
+  apart?: true;
   /** Idées encore libres. Absent pour soi-même : ce serait dévoiler des surprises. */
   free?: number;
 };
@@ -39,6 +41,8 @@ export type Home =
       alerts: number;
       /** Prénoms de ceux qui aimeraient des idées pour ma liste. */
       asks: string[];
+      /** Signalements à traiter. Toujours 0 pour qui n'administre pas. */
+      reports: number;
     };
 
 export type Item = {
@@ -79,6 +83,8 @@ export type PersonList = {
   items: ReservableItem[];
   /** Quand je lui ai demandé des idées, si c'était il y a moins d'une semaine. */
   askedAt: number | null;
+  /** Cette personne administre l'application, et reçoit donc les signalements. */
+  isAdmin: boolean;
 };
 
 export type Gift = Item & {
@@ -96,6 +102,28 @@ export type Gift = Item & {
 
 /** Une invitation vaut pour un groupe, ou pour l'application seule : `id` et `groupName` sont alors null. */
 export type Invite = { id: string | null; groupName: string | null; ownerName: string };
+
+export type Blocked = { id: string; name: string; paper: number };
+
+export const REPORT_REASONS = {
+  contenu: 'Contenu choquant ou inapproprié',
+  harcelement: 'Harcèlement ou menaces',
+  usurpation: "Se fait passer pour quelqu'un d'autre",
+  autre: 'Autre chose',
+} as const;
+export type ReportReason = keyof typeof REPORT_REASONS;
+
+export type Report = {
+  id: string;
+  /** null si le compte a été supprimé depuis. */
+  from: string | null;
+  person: { id: string; name: string };
+  reason: ReportReason;
+  details: string | null;
+  at: number;
+  /** L'idée signalée, telle qu'elle était. `present` : elle est encore dans la liste. */
+  item: { title: string; url: string | null; note: string | null; present: boolean } | null;
+};
 
 export type Account = { id: string; name: string; paper: number; isAdmin: boolean; groups: string[] };
 

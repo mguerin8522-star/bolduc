@@ -1,12 +1,12 @@
 import { type Context, Hono } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type {
-  Account, Gift, Group, Home, Invite, Item, Member, MyItem, PersonList, ReservableItem, Reservation,
+  Account, Blocked, Gift, Group, Home, Invite, Item, Member, MyItem, PersonList, Report, ReportReason, ReservableItem, Reservation,
 } from '../shared/types.ts';
 import { PAPER_COUNT } from '../shared/types.ts';
 import {
   type Body, UserError, nameKey, readAudience, readBirthday, readCode, readEndpoint, readGroupName, readItem, readName, readPaper,
-  readPushDevice,
+  readPushDevice, readReport,
 } from './input.ts';
 import { type PushDevice, type PushKeys, type PushMessage, createPushKeys, sendPush } from './push.ts';
 import { DECOY_HASH, hashCode, hashToken, randomToken, verifyCode } from './security.ts';
@@ -40,13 +40,19 @@ const SNAPSHOT = `json_object(
   'removed', i.removed_at IS NOT NULL, 'received', i.received_at IS NOT NULL
 )`;
 
+/** Condition SQL : aucun des deux n'a bloqué l'autre. */
+const notApart = (a: string, b: string) => `NOT EXISTS (
+  SELECT 1 FROM blocks bl
+  WHERE (bl.blocker_id = ${a} AND bl.blocked_id = ${b}) OR (bl.blocker_id = ${b} AND bl.blocked_id = ${a})
+)`;
+
 /** Condition SQL : l'idée « i » est visible par cette personne, dans au moins un groupe commun. */
-const visibleTo = (viewer: string) => `EXISTS (
+const visibleTo = (viewer: string) => `(EXISTS (
   SELECT 1 FROM memberships vx JOIN memberships vy ON vy.group_id = vx.group_id
   WHERE vx.person_id = ${viewer} AND vy.person_id = i.person_id AND (
     i.everywhere = 1 OR EXISTS (SELECT 1 FROM item_groups ig WHERE ig.item_id = i.id AND ig.group_id = vx.group_id)
   )
-)`;
+) AND ${notApart(viewer, 'i.person_id')})`;
 
 const toItem = (row: ItemRow): Item => ({
   id: row.id, title: row.title, url: row.url, priceCents: row.price_cents, note: row.note,
@@ -61,11 +67,24 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string) {
 
   // --- Règles communes -----------------------------------------------------
 
-  const shareGroup = (a: string, b: string) =>
+  const sameGroup = (a: string, b: string) =>
     !!one(
       `SELECT 1 AS ok FROM memberships x JOIN memberships y ON y.group_id = x.group_id
        WHERE x.person_id = ? AND y.person_id = ? LIMIT 1`, a, b,
     );
+  /** Ces deux personnes se voient : un groupe commun, et aucun blocage. */
+  const shareGroup = (a: string, b: string) => sameGroup(a, b) && !!one(`SELECT 1 AS ok WHERE ${notApart('?1', '?2')}`, a, b);
+
+  /** Efface ce qui n'a plus lieu d'être gardé. Lancé à chaque réveil du serveur. */
+  function cleanUp() {
+    const now = Date.now();
+    run('DELETE FROM items WHERE removed_at < ? AND id NOT IN (SELECT item_id FROM reservations)', now - 30 * DAY);
+    run('DELETE FROM reports WHERE closed_at < ?', now - 180 * DAY);
+    run('DELETE FROM code_resets WHERE expires_at < ?', now);
+    run('DELETE FROM attempts WHERE resets_at < ?', now);
+    run('DELETE FROM sessions WHERE renewed_at < ?', now - SESSION_DAYS * DAY);
+  }
+  cleanUp();
 
   /** Compte l'essai avant de vérifier le code, pour que des essais simultanés soient tous comptés. */
   function throttle(key: string, max: number) {
@@ -184,6 +203,18 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string) {
     }
   }
 
+  /** Efface une personne et tout ce qui la concerne. Ses groupes passent au plus ancien membre. */
+  function deletePerson(personId: string) {
+    storage.transactionSync(() => {
+      const groups = all<GroupRow>(
+        `SELECT g.id, g.name, g.owner_id, g.invite_token FROM groups g JOIN memberships m ON m.group_id = g.id
+         WHERE m.person_id = ?`, personId,
+      );
+      for (const group of groups) leaveGroup(group, personId);
+      run('DELETE FROM people WHERE id = ?', personId);
+    });
+  }
+
   /** Le lien d'invitation sans groupe. Il n'existe pas tant qu'on ne l'a pas créé. */
   const siteInvite = () => one<{ value: string }>("SELECT value FROM settings WHERE key = 'invite'")?.value ?? null;
 
@@ -257,7 +288,7 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string) {
        WHERE r.person_id = ?1 AND EXISTS (
          SELECT 1 FROM memberships x JOIN memberships y ON y.group_id = x.group_id
          WHERE x.person_id = ?1 AND y.person_id = i.person_id
-       ) ORDER BY p.name_key, r.created_at`, personId,
+       ) AND ${notApart('?1', 'i.person_id')} ORDER BY p.name_key, r.created_at`, personId,
     );
     const reservations = seenBy(personId, all<GiverRow>(
       `SELECT ${GIVER} FROM reservations r JOIN people g ON g.id = r.person_id
@@ -289,6 +320,8 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string) {
       `SELECT p.id, p.name FROM asks a JOIN people p ON p.id = a.from_id
        WHERE a.to_id = ? AND a.closed_at IS NULL AND a.asked_at > ? ORDER BY a.asked_at`, personId, Date.now() - 30 * DAY,
     ).filter((from) => shareGroup(from.id, personId)).map((from) => from.name);
+
+  const openReports = () => one<{ n: number }>('SELECT COUNT(*) AS n FROM reports WHERE closed_at IS NULL')!.n;
 
   const recentAsk = (fromId: string, toId: string) =>
     one<{ asked_at: number }>(
@@ -348,7 +381,7 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string) {
     const me = await currentPerson(c);
     if (me) {
       const alerts = giftsOf(me.id).filter((gift) => gift.unseen).length;
-      return c.json<Home>({ state: 'in', me: toMe(me), groups: groupsOf(me.id), alerts, asks: asksFor(me.id) });
+      return c.json<Home>({ state: 'in', me: toMe(me), groups: groupsOf(me.id), alerts, asks: asksFor(me.id), reports: me.is_admin ? openReports() : 0 });
     }
     const started = one('SELECT 1 AS ok FROM people LIMIT 1');
     return c.json<Home>({ state: started ? 'out' : 'setup' });
@@ -465,6 +498,8 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string) {
          WHERE m.group_id = ?1 GROUP BY p.id ORDER BY p.name_key`, group.id, personId,
       ).map(({ taken, can_invite, ...person }): Member => {
         const member = { ...person, canInvite: person.id === group.owner_id || !!can_invite };
+        // Toujours nommé, pour que chacun sache qui est dans le groupe, mais sans rien de sa liste.
+        if (member.id !== personId && !shareGroup(personId, member.id)) return { ...member, birthday: null, ideas: 0, free: 0, apart: true };
         // Jamais le nombre d'idées réservées sur sa propre ligne : la surprise serait éventée.
         return member.id === personId ? member : { ...member, free: member.ideas - taken };
       }),
@@ -495,6 +530,21 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string) {
     run('DELETE FROM push_devices WHERE person_id = ?', me.id);
     run('DELETE FROM attempts WHERE key = ?', `code:${me.id}`);
     await openSession(c, me.id);
+    return c.json({ ok: true });
+  });
+
+  app.post('/me/delete', async (c) => {
+    const me = c.get('me');
+    const { code } = await readBody(c);
+    throttle(`code:${me.id}`, 8);
+    if (!(await matchesCode(me, typeof code === 'string' ? code.normalize('NFC').trim().slice(0, 100) : ''))) {
+      throw new UserError(400, 'Ce code est incorrect.');
+    }
+    if (me.is_admin && one('SELECT 1 AS ok FROM people WHERE id <> ? LIMIT 1', me.id)) {
+      throw new UserError(400, "Tu administres Bolduc : ton compte ne peut pas être supprimé tant que d'autres personnes l'utilisent.");
+    }
+    deletePerson(me.id);
+    deleteCookie(c, COOKIE, { path: '/' });
     return c.json({ ok: true });
   });
 
@@ -624,6 +674,7 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string) {
     ).map((row): ReservableItem => ({ ...toItem(row), reservation: reservations.get(row.id) ?? null }));
     return c.json<PersonList>({
       id, name: person.name, paper: person.paper, birthday: person.birthday, items, askedAt: recentAsk(me.id, id),
+      isAdmin: !!person.is_admin,
     });
   });
 
@@ -649,6 +700,50 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string) {
   app.post('/asks/close', (c) => {
     run('UPDATE asks SET closed_at = ? WHERE to_id = ? AND closed_at IS NULL', Date.now(), c.get('me').id);
     return c.json({ ok: true });
+  });
+
+  // --- Bloquer et signaler ---------------------------------------------------
+
+  app.get('/blocks', (c) =>
+    c.json(all<Blocked>(
+      'SELECT p.id, p.name, p.paper FROM blocks b JOIN people p ON p.id = b.blocked_id WHERE b.blocker_id = ? ORDER BY p.name_key', c.get('me').id,
+    )));
+
+  app.post('/people/:id/block', (c) => {
+    const me = c.get('me').id;
+    const id = c.req.param('id');
+    if (id === me || !sameGroup(me, id)) throw new UserError(404, "Cette liste n'est pas visible.");
+    storage.transactionSync(() => {
+      run('INSERT INTO blocks (blocker_id, blocked_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING', me, id, Date.now());
+      // Comme en quittant un groupe : ce qui restait à offrir entre ces deux personnes est libéré.
+      run(
+        `DELETE FROM reservations WHERE given_at IS NULL AND (
+           (person_id = ?1 AND item_id IN (SELECT id FROM items WHERE person_id = ?2))
+           OR (person_id = ?2 AND item_id IN (SELECT id FROM items WHERE person_id = ?1))
+         )`, me, id,
+      );
+    });
+    return c.json({ ok: true });
+  });
+
+  app.delete('/people/:id/block', (c) => {
+    run('DELETE FROM blocks WHERE blocker_id = ? AND blocked_id = ?', c.get('me').id, c.req.param('id'));
+    return c.json({ ok: true });
+  });
+
+  app.post('/reports', async (c) => {
+    const me = c.get('me').id;
+    const report = readReport(await readBody(c));
+    if (report.personId === me || !shareGroup(me, report.personId)) throw new UserError(404, "Cette liste n'est pas visible.");
+    if (report.itemId && visibleItem(report.itemId, me).person_id !== report.personId) throw new UserError(404, "Cette idée n'existe plus.");
+    throttle(`signalement:${me}`, 10);
+    run(
+      `INSERT INTO reports (id, reporter_id, person_id, item_id, item, reason, details, created_at) VALUES (?1, ?2, ?3, ?4, (
+         SELECT json_object('title', title, 'url', url, 'note', note) FROM items WHERE id = ?4
+       ), ?5, ?6, ?7)`,
+      crypto.randomUUID(), me, report.personId, report.itemId, report.reason, report.details, Date.now(),
+    );
+    return c.json({ ok: true }, 201);
   });
 
   // --- Notifications ---------------------------------------------------------
@@ -820,6 +915,33 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string) {
     return c.json({ ok: true });
   });
 
+  app.get('/accounts/reports', (c) =>
+    c.json(all<{
+      id: string; reporter: string | null; person_id: string; person: string; reason: string; details: string | null;
+      created_at: number; item: string | null; present: number;
+    }>(
+      `SELECT r.id, f.name AS reporter, r.person_id, p.name AS person, r.reason, r.details, r.created_at, r.item,
+         EXISTS (SELECT 1 FROM items i WHERE i.id = r.item_id AND i.removed_at IS NULL) AS present
+       FROM reports r JOIN people p ON p.id = r.person_id LEFT JOIN people f ON f.id = r.reporter_id
+       WHERE r.closed_at IS NULL ORDER BY r.created_at`,
+    ).map((row): Report => ({
+      id: row.id, from: row.reporter, person: { id: row.person_id, name: row.person }, reason: row.reason as ReportReason,
+      details: row.details, at: row.created_at, item: row.item ? { ...JSON.parse(row.item), present: !!row.present } : null,
+    }))));
+
+  app.post('/accounts/reports/:id/close', (c) => {
+    run('UPDATE reports SET closed_at = ? WHERE id = ? AND closed_at IS NULL', Date.now(), c.req.param('id'));
+    return c.json({ ok: true });
+  });
+
+  // Retire l'idée signalée. Seulement par un signalement : on ne parcourt pas les listes des autres.
+  app.post('/accounts/reports/:id/remove-item', (c) => {
+    run(
+      'UPDATE items SET removed_at = ? WHERE removed_at IS NULL AND id = (SELECT item_id FROM reports WHERE id = ?)', Date.now(), c.req.param('id'),
+    );
+    return c.json({ ok: true });
+  });
+
   app.get('/accounts/all', (c) =>
     c.json(all<{ id: string; name: string; paper: number; is_admin: number; groups: string | null }>(
       `SELECT p.id, p.name, p.paper, p.is_admin,
@@ -844,14 +966,7 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string) {
   app.delete('/accounts/:id', (c) => {
     const id = c.req.param('id');
     if (id === c.get('me').id) throw new UserError(400, 'Tu ne peux pas supprimer ton propre compte administrateur.');
-    storage.transactionSync(() => {
-      const groups = all<GroupRow>(
-        `SELECT g.id, g.name, g.owner_id, g.invite_token FROM groups g JOIN memberships m ON m.group_id = g.id
-         WHERE m.person_id = ?`, id,
-      );
-      for (const group of groups) leaveGroup(group, id);
-      run('DELETE FROM people WHERE id = ?', id);
-    });
+    deletePerson(id);
     return c.json({ ok: true });
   });
 

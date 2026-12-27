@@ -12,7 +12,7 @@ export function Lists({ session }: { session: Session }) {
   return (
     <>
       {session.groups.map((group) => {
-        const others = group.members.filter((member) => member.id !== session.me.id);
+        const others = group.members.filter((member) => member.id !== session.me.id && !member.apart);
         return (
           <section className="group" key={group.id}>
             <div className="group-head">
@@ -20,7 +20,7 @@ export function Lists({ session }: { session: Session }) {
               <Link to={`/groupes/${group.id}`} aria-label={`Gérer le groupe ${group.name}`}>Gérer</Link>
             </div>
             {others.map((member) => <MemberRow key={member.id} member={member} />)}
-            {!others.length && (
+            {group.members.length === 1 && (
               <p className="hint">
                 Il n'y a que toi ici. {group.inviteToken && <Link to={`/groupes/${group.id}`}>Inviter des proches</Link>}
               </p>
