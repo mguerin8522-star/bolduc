@@ -4,6 +4,7 @@ import { MIN_CODE } from '../../shared/types.ts';
 import { del, forget, patch, post, refresh, useAction, useApi } from '../api.ts';
 import type { Session } from '../App.tsx';
 import { InstallSection } from '../install.tsx';
+import { NotificationsSection, forgetDevice, syncDevice } from '../notifications.tsx';
 import { navigate } from '../router.tsx';
 import {
   CodeField, ConfirmButton, Dialog, Field, PAPERS, Patch, Pending, Problem, ShareLink, notify, onFormSubmit, useTitle,
@@ -58,12 +59,13 @@ export function Profile({ session: { me } }: { session: Session }) {
       </form>
 
       <InstallSection />
+      <NotificationsSection />
       <ChangeCode name={me.name} />
       {me.isAdmin && <SiteInvite />}
       {me.isAdmin && <Accounts myId={me.id} />}
 
       <section>
-        <button type="button" className="plain" onClick={() => void post('/logout').then(async () => { await forget(); navigate('/'); }, (failure: Error) => notify(failure.message))}>Se déconnecter</button>
+        <button type="button" className="plain" onClick={() => void post('/logout').then(async () => { await forgetDevice(); await forget(); navigate('/'); }, (failure: Error) => notify(failure.message))}>Se déconnecter</button>
       </section>
     </>
   );
@@ -74,6 +76,8 @@ function ChangeCode({ name }: { name: string }) {
   const submit = onFormSubmit(async (values, form) => {
     if (await run(() => post('/me/code', values))) {
       form.reset();
+      // Changer de code oublie tous les appareils : celui-ci se réinscrit.
+      void syncDevice();
       notify('Ton code est changé. Tes autres appareils sont déconnectés.');
     }
   });

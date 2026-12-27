@@ -37,6 +37,8 @@ export type Home =
       state: 'in'; me: Me; groups: Group[];
       /** Cadeaux que je dois offrir et dont l'idée a changé depuis que je l'ai vue. */
       alerts: number;
+      /** Prénoms de ceux qui aimeraient des idées pour ma liste. */
+      asks: string[];
     };
 
 export type Item = {
@@ -75,6 +77,8 @@ export type PersonList = {
   paper: number;
   birthday: string | null;
   items: ReservableItem[];
+  /** Quand je lui ai demandé des idées, si c'était il y a moins d'une semaine. */
+  askedAt: number | null;
 };
 
 export type Gift = Item & {

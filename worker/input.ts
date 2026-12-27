@@ -59,6 +59,26 @@ export function readAudience(value: unknown): string[] | null | undefined {
   return value;
 }
 
+/** Les seuls services de notification des navigateurs : le serveur n'écrit jamais ailleurs. */
+const PUSH_HOSTS = /^(fcm\.googleapis\.com|([a-z0-9-]+\.)*push\.apple\.com|([a-z0-9-]+\.)*push\.services\.mozilla\.com|([a-z0-9-]+\.)*notify\.windows\.com)$/;
+
+export function readEndpoint(value: unknown) {
+  const url = typeof value === 'string' && value.length <= 1000 && URL.canParse(value) ? new URL(value) : null;
+  if (!url || url.protocol !== 'https:' || url.port || url.username || !PUSH_HOSTS.test(url.hostname)) {
+    throw new UserError(400, 'Ce navigateur ne permet pas de recevoir les notifications de Bolduc.');
+  }
+  return url.href;
+}
+
+export function readPushDevice(body: Body) {
+  const { p256dh, auth } = (body.keys ?? {}) as Record<string, unknown>;
+  // Un point de la courbe P-256 fait 65 octets, le secret 16.
+  if (typeof p256dh !== 'string' || !/^B[\w-]{86}$/.test(p256dh) || typeof auth !== 'string' || !/^[\w-]{22}$/.test(auth)) {
+    throw new UserError(400, 'Requête incomplète.');
+  }
+  return { endpoint: readEndpoint(body.endpoint), p256dh, auth };
+}
+
 function readUrl(value: unknown) {
   const raw = clean(value);
   if (!raw) return null;

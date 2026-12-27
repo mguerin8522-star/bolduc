@@ -156,6 +156,7 @@ window.addEventListener('online', () => void refresh());
 
 // --- Écritures ----------------------------------------------------------------
 
+export const get = <T>(path: string) => request<T>('GET', path);
 export const post = <T = unknown>(path: string, body: unknown = {}) => request<T>('POST', path, body);
 export const patch = (path: string, body: unknown) => request('PATCH', path, body);
 export const del = (path: string) => request('DELETE', path);

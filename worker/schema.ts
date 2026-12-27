@@ -107,6 +107,25 @@ export const MIGRATIONS = [
   );
   CREATE INDEX item_groups_by_group ON item_groups(group_id);
   `,
+  // Demandes d'idées, et appareils qui acceptent les notifications.
+  `
+  CREATE TABLE asks (
+    from_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    to_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    asked_at INTEGER NOT NULL,
+    closed_at INTEGER,
+    PRIMARY KEY (from_id, to_id)
+  );
+  CREATE INDEX asks_by_recipient ON asks(to_id);
+  CREATE TABLE push_devices (
+    endpoint TEXT PRIMARY KEY,
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX push_devices_by_person ON push_devices(person_id);
+  `,
 ];
 
 export function migrate(storage: DurableObjectStorage) {

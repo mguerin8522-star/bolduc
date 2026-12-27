@@ -5,6 +5,10 @@ const moment = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long',
 /** « le 27 décembre à 13:40 » */
 export const formatMoment = (time: number) => `le ${moment.format(time)}`;
 
+const day = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long' });
+/** « le 27 décembre » */
+export const formatDay = (time: number) => `le ${day.format(time)}`;
+
 export const formatPrice = (cents: number) => euros.format(cents / 100);
 
 export const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count > 1 ? many : one}`;

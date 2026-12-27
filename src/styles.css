@@ -182,7 +182,8 @@ input::placeholder { color: color-mix(in srgb, var(--mute) 80%, transparent); }
 .item-details .audience { font-size: 0.9375rem; }
 .choices { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
 .choices .check { font-weight: 500; }
-.offline:empty { display: none; }
+.offline:empty, .ask > [role='status']:empty { display: none; }
+.callout .actions { margin-top: 0.25rem; }
 [aria-disabled='true'] { opacity: 0.55; transition: opacity 0s 0.4s; }
 
 /* --- Personnes ------------------------------------------------------------------ */

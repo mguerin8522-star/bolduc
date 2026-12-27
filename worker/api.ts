@@ -5,12 +5,17 @@ import type {
 } from '../shared/types.ts';
 import { PAPER_COUNT } from '../shared/types.ts';
 import {
-  type Body, UserError, nameKey, readAudience, readBirthday, readCode, readGroupName, readItem, readName, readPaper,
+  type Body, UserError, nameKey, readAudience, readBirthday, readCode, readEndpoint, readGroupName, readItem, readName, readPaper,
+  readPushDevice,
 } from './input.ts';
+import { type PushDevice, type PushKeys, type PushMessage, createPushKeys, sendPush } from './push.ts';
 import { DECOY_HASH, hashCode, hashToken, randomToken, verifyCode } from './security.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
 const COOKIE = 'bolduc_session';
+/** On ne redemande pas des idées à la même personne plus souvent. */
+const ASK_EVERY = 7 * DAY;
+const MAX_DEVICES = 8;
 /** Durée maximale acceptée par les navigateurs pour un cookie. */
 const SESSION_DAYS = 400;
 
@@ -276,6 +281,40 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string) {
     });
   }
 
+  // --- Demandes d'idées et notifications -------------------------------------
+
+  /** Qui attend des idées de cette personne. Une demande oubliée s'efface au bout d'un mois. */
+  const asksFor = (personId: string) =>
+    all<{ id: string; name: string }>(
+      `SELECT p.id, p.name FROM asks a JOIN people p ON p.id = a.from_id
+       WHERE a.to_id = ? AND a.closed_at IS NULL AND a.asked_at > ? ORDER BY a.asked_at`, personId, Date.now() - 30 * DAY,
+    ).filter((from) => shareGroup(from.id, personId)).map((from) => from.name);
+
+  const recentAsk = (fromId: string, toId: string) =>
+    one<{ asked_at: number }>(
+      'SELECT asked_at FROM asks WHERE from_id = ? AND to_id = ? AND asked_at > ?', fromId, toId, Date.now() - ASK_EVERY,
+    )?.asked_at ?? null;
+
+  async function pushKeys(): Promise<PushKeys> {
+    const read = () => one<{ value: string }>("SELECT value FROM settings WHERE key = 'push'")?.value;
+    // Créées une seule fois : en changer rendrait muets tous les appareils déjà inscrits.
+    if (!read()) run("INSERT INTO settings (key, value) VALUES ('push', ?) ON CONFLICT(key) DO NOTHING", JSON.stringify(await createPushKeys()));
+    return JSON.parse(read()!);
+  }
+
+  /** Prévient tous les appareils d'une personne. Renvoie vrai si au moins un a été joint. */
+  async function notifyPerson(personId: string, message: PushMessage, contact: string) {
+    const devices = all<PushDevice>('SELECT endpoint, p256dh, auth FROM push_devices WHERE person_id = ?', personId);
+    if (!devices.length) return false;
+    const keys = await pushKeys();
+    const results = await Promise.all(devices.map(async (device) => {
+      const result = await sendPush(device, message, keys, contact);
+      if (result === 'parti') run('DELETE FROM push_devices WHERE endpoint = ?', device.endpoint);
+      return result;
+    }));
+    return results.includes('envoyé');
+  }
+
   // --- Application ---------------------------------------------------------
 
   const app = new Hono<AppEnv>().basePath('/api');
@@ -309,7 +348,7 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string) {
     const me = await currentPerson(c);
     if (me) {
       const alerts = giftsOf(me.id).filter((gift) => gift.unseen).length;
-      return c.json<Home>({ state: 'in', me: toMe(me), groups: groupsOf(me.id), alerts });
+      return c.json<Home>({ state: 'in', me: toMe(me), groups: groupsOf(me.id), alerts, asks: asksFor(me.id) });
     }
     const started = one('SELECT 1 AS ok FROM people LIMIT 1');
     return c.json<Home>({ state: started ? 'out' : 'setup' });
@@ -388,6 +427,7 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string) {
       run('UPDATE people SET code_hash = ? WHERE id = ?', codeHash, reset.person_id);
       run('DELETE FROM code_resets WHERE person_id = ?', reset.person_id);
       run('DELETE FROM sessions WHERE person_id = ?', reset.person_id);
+      run('DELETE FROM push_devices WHERE person_id = ?', reset.person_id);
       run('DELETE FROM attempts WHERE key = ?', `nom:${nameKey(reset.name)}`);
     });
     await openSession(c, reset.person_id);
@@ -452,6 +492,7 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string) {
     run('UPDATE people SET code_hash = ? WHERE id = ?', await hashCode(next), me.id);
     // Déconnecte les autres appareils, puis rouvre une session sur celui-ci.
     run('DELETE FROM sessions WHERE person_id = ?', me.id);
+    run('DELETE FROM push_devices WHERE person_id = ?', me.id);
     run('DELETE FROM attempts WHERE key = ?', `code:${me.id}`);
     await openSession(c, me.id);
     return c.json({ ok: true });
@@ -500,6 +541,12 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string) {
         id, c.get('me').id, item.title, item.url, item.priceCents, item.note, Date.now(),
       );
       setAudience(id, c.get('me').id, groups);
+      // Répond aux demandes de ceux qui peuvent voir cette idée.
+      run(
+        `UPDATE asks SET closed_at = ?1 WHERE to_id = ?2 AND closed_at IS NULL AND EXISTS (
+           SELECT 1 FROM items i WHERE i.id = ?3 AND ${visibleTo('asks.from_id')}
+         )`, Date.now(), c.get('me').id, id,
+      );
     });
     return c.json({ id }, 201);
   });
@@ -575,7 +622,59 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string) {
       `SELECT ${ITEM} FROM items i WHERE i.person_id = ?1 AND i.removed_at IS NULL AND i.received_at IS NULL
          AND ${visibleTo('?2')} ORDER BY i.created_at DESC, i.rowid DESC`, id, me.id,
     ).map((row): ReservableItem => ({ ...toItem(row), reservation: reservations.get(row.id) ?? null }));
-    return c.json<PersonList>({ id, name: person.name, paper: person.paper, birthday: person.birthday, items });
+    return c.json<PersonList>({
+      id, name: person.name, paper: person.paper, birthday: person.birthday, items, askedAt: recentAsk(me.id, id),
+    });
+  });
+
+  // Toujours possible, même quand la liste est pleine : une demande ne doit pas laisser deviner que tout est réservé.
+  app.post('/people/:id/ask', async (c) => {
+    const me = c.get('me');
+    const id = c.req.param('id');
+    const person = one<PersonRow>(`SELECT ${PERSON} FROM people WHERE id = ?`, id);
+    if (!person || id === me.id || !shareGroup(me.id, id)) throw new UserError(404, "Cette liste n'est pas visible.");
+    if (recentAsk(me.id, id)) throw new UserError(409, `Tu as déjà demandé des idées à ${person.name} cette semaine.`);
+    run(
+      `INSERT INTO asks (from_id, to_id, asked_at) VALUES (?, ?, ?)
+       ON CONFLICT(from_id, to_id) DO UPDATE SET asked_at = excluded.asked_at, closed_at = NULL`, me.id, id, Date.now(),
+    );
+    const notified = await notifyPerson(id, {
+      title: `${me.name} aimerait des idées pour ta liste`,
+      body: 'Note ce qui te ferait plaisir, même en deux mots.',
+      url: '/', tag: `demande-${me.id}`,
+    }, new URL(c.req.url).origin);
+    return c.json({ notified });
+  });
+
+  app.post('/asks/close', (c) => {
+    run('UPDATE asks SET closed_at = ? WHERE to_id = ? AND closed_at IS NULL', Date.now(), c.get('me').id);
+    return c.json({ ok: true });
+  });
+
+  // --- Notifications ---------------------------------------------------------
+
+  app.get('/push/key', async (c) => c.json({ key: (await pushKeys()).publicKey }));
+
+  // Un appareil prévient la dernière personne qui s'y est inscrite.
+  app.post('/push/devices', async (c) => {
+    const me = c.get('me').id;
+    const device = readPushDevice(await readBody(c));
+    run(
+      `INSERT INTO push_devices (endpoint, person_id, p256dh, auth, created_at) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(endpoint) DO UPDATE SET person_id = excluded.person_id, p256dh = excluded.p256dh, auth = excluded.auth`,
+      device.endpoint, me, device.p256dh, device.auth, Date.now(),
+    );
+    run(
+      `DELETE FROM push_devices WHERE person_id = ?1 AND endpoint NOT IN (
+         SELECT endpoint FROM push_devices WHERE person_id = ?1 ORDER BY created_at DESC, rowid DESC LIMIT ?2
+       )`, me, MAX_DEVICES,
+    );
+    return c.json({ ok: true });
+  });
+
+  app.post('/push/devices/remove', async (c) => {
+    run('DELETE FROM push_devices WHERE endpoint = ? AND person_id = ?', readEndpoint((await readBody(c)).endpoint), c.get('me').id);
+    return c.json({ ok: true });
   });
 
   // « shared » : ouvrir le cadeau à plusieurs, ou participer s'il l'est déjà.

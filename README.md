@@ -7,6 +7,7 @@ Nos listes de cadeaux pour Noël et les anniversaires. Chacun remplit la sienne 
 - **À plusieurs** ouvre un cadeau aux autres, qui choisissent **Je participe**.
 - Si une idée réservée est modifiée ou retirée, la personne qui l'offre le voit dans **À offrir**.
 - Une fois donné, on marque le cadeau **Offert** ; la personne qui l'a eu le marque **Reçu**. Aucun des deux ne dévoile une réservation.
+- **Demander des idées** prévient un proche dans l'application, une fois par semaine au plus. Il reçoit aussi une notification s'il l'a acceptée sur son appareil.
 - Plusieurs groupes possibles (famille, belle-famille, amis). Chacun garde une seule liste, visible dans tous ses groupes ; pour chaque idée, on peut choisir ceux qui la voient.
 - Pas d'adresse e-mail : on entre par un lien d'invitation, puis avec son prénom et un code personnel.
 - Fonctionne dans le navigateur, sur ordinateur et sur téléphone. Les listes déjà chargées restent lisibles sans réseau.
@@ -34,6 +35,12 @@ Pour retrouver l'application comme les autres sur un téléphone (l'application 
 
 - iPhone, dans Safari : Partager, puis **Sur l'écran d'accueil** ;
 - Android, dans Chrome : menu ⋮, puis **Ajouter à l'écran d'accueil**. On peut alors partager une page de boutique directement vers Bolduc.
+
+## Notifications
+
+Chacun les accepte une fois par appareil, depuis **Ma liste** ou **Mon profil → Notifications**. Sur iPhone et iPad, il faut d'abord ajouter Bolduc à l'écran d'accueil et l'ouvrir par son icône.
+
+Elles passent par le service de chaque navigateur (Google, Apple, Mozilla, Microsoft), gratuitement et sans compte à créer. Leur contenu est chiffré.
 
 ## Dépannage
 

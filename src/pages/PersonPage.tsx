@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { PersonList, ReservableItem, Reservation } from '../../shared/types.ts';
 import { del, post, preview, useAction, useApi } from '../api.ts';
 import type { Session } from '../App.tsx';
-import { birthdaySoon, formatBirthday, people, plural } from '../format.ts';
+import { birthdaySoon, formatBirthday, formatDay, people, plural } from '../format.ts';
 import { ItemDetails } from '../ItemDetails.tsx';
 import { Link } from '../router.tsx';
 import { Icon, Parcel, Pending, Problem, notify, useTitle } from '../ui.tsx';
@@ -23,18 +23,24 @@ export function PersonPage({ session, id }: { session: Session; id: string }) {
           : plural(person.items.length, 'idée')}
       </Parcel>
       {!!person.items.length && <p className="hint">{person.name} ne voit pas les réservations. Avec « À plusieurs », d'autres peuvent participer au même cadeau.</p>}
-      {!person.items.length && <AskIdeas name={person.name} />}
       <ul className="items">
         {person.items.map((item) => <Wish key={item.id} item={item} personId={id} me={session.me} />)}
       </ul>
+      <AskIdeas person={person} />
     </>
   );
 }
 
-function AskIdeas({ name }: { name: string }) {
+/** Présent même quand la liste est pleine : demander ne doit pas laisser deviner que tout est réservé. */
+function AskIdeas({ person: { id, name, items, askedAt } }: { person: PersonList }) {
+  const { run, busy, error } = useAction();
+  const [notified, setNotified] = useState<boolean>();
   const [shown, setShown] = useState(false);
+  const empty = !items.length;
   const message = `Coucou ${name} ! Note tes idées de cadeaux sur Bolduc, ça nous aidera à te faire plaisir. ${location.origin}`;
-  async function ask() {
+
+  const ask = () => run(async () => setNotified((await post<{ notified: boolean }>(`/people/${id}/ask`)).notified));
+  async function write() {
     if ('share' in navigator) {
       await navigator.share({ text: message }).catch(() => {});
       return;
@@ -46,12 +52,20 @@ function AskIdeas({ name }: { name: string }) {
       setShown(true);
     }
   }
+
+  const outcome = notified === undefined ? `Tu as demandé des idées à ${name} ${askedAt && formatDay(askedAt)}.`
+    : notified ? `C'est demandé : une notification vient de partir vers ${name}.`
+    : `C'est demandé : ${name} le verra en ouvrant Bolduc. Aucune notification n'a pu partir, un message peut aider.`;
   return (
-    <>
-      <p className="empty">Pas encore d'idée dans la liste de {name}. Un petit message peut aider : il est déjà écrit, tu choisis où l'envoyer.</p>
-      <button type="button" className="primary wide" onClick={() => void ask()}>Demander des idées à {name}</button>
+    <section className="ask">
+      {empty && !askedAt && <p className="empty">Pas encore d'idée dans la liste de {name}.</p>}
+      <div role="status">{askedAt && <p>{outcome}</p>}</div>
+      {askedAt
+        ? <button type="button" className="plain" onClick={() => void write()}>Envoyer aussi un message</button>
+        : <button type="button" className={empty ? 'primary' : 'plain'} disabled={busy} onClick={() => void ask()}>Demander des idées à {name}</button>}
       {shown && <p className="notice">{message}</p>}
-    </>
+      <Problem>{error}</Problem>
+    </section>
   );
 }
 

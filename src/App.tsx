@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import type { Home } from '../shared/types.ts';
 import { prepare, useApi, useLateSince } from './api.ts';
 import { formatMoment } from './format.ts';
+import { syncDevice } from './notifications.tsx';
 import { Gifts } from './pages/Gifts.tsx';
 import { GroupPage } from './pages/GroupPage.tsx';
 import { Lists } from './pages/Lists.tsx';
@@ -20,6 +21,10 @@ export function App() {
   useEffect(() => {
     if (home) void prepare(home);
   }, [home]);
+  const myId = home?.state === 'in' ? home.me.id : null;
+  useEffect(() => {
+    if (myId) void syncDevice();
+  }, [myId]);
   if (!home) return <main className="lonely"><Pending error={error} /></main>;
 
   const [, page, id] = path.split('/');
@@ -60,12 +65,12 @@ function Page({ session, page, id }: { session: Session; page: string; id?: stri
   return <><h1>Page introuvable</h1><p>Ce lien ne mène nulle part. <Link to="/">Revenir à ma liste</Link></p></>;
 }
 
-const Tab = ({ to, icon, children, also, alerts = 0 }: {
-  to: string; icon: IconName; children: string; also?: boolean; alerts?: number;
+const Tab = ({ to, icon, children, also, alerts = 0, about = 'à vérifier' }: {
+  to: string; icon: IconName; children: string; also?: boolean; alerts?: number; about?: string;
 }) => (
   <Link to={to} className={also ? 'tab active' : 'tab'}>
     <Icon name={icon} /><span>{children}</span>
-    {alerts > 0 && <span className="badge">{alerts}<span className="hidden-text"> à vérifier</span></span>}
+    {alerts > 0 && <span className="badge">{alerts}<span className="hidden-text"> {about}</span></span>}
   </Link>
 );
 
@@ -75,7 +80,7 @@ function Navigation({ session }: { session: Session }) {
     <nav className="navigation" aria-label="Navigation principale">
       <p className="brand">Bolduc</p>
       <div className="tabs">
-        <Tab to="/" icon="list">Ma liste</Tab>
+        <Tab to="/" icon="list" alerts={session.asks.length} about="en attente de tes idées">Ma liste</Tab>
         <span className="mobile-only"><Tab to="/listes" icon="people" also={page === 'listes' || page === 'groupes'}>Les listes</Tab></span>
         <Tab to="/a-offrir" icon="bag" alerts={session.alerts}>À offrir</Tab>
         <span className="mobile-only"><Tab to="/profil" icon="person">Profil</Tab></span>

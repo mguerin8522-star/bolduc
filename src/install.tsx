@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
 import { Icon } from './ui.tsx';
 
 /** Émis par Chrome et Edge quand l'application peut être installée d'un geste. */
@@ -6,7 +6,7 @@ type InstallEvent = Event & { prompt: () => Promise<unknown> };
 
 const { userAgent, maxTouchPoints } = navigator;
 // Un iPad récent se présente comme un Mac, mais avec un écran tactile.
-const isApple = /iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1);
+export const isApple = /iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1);
 const isAndroid = /Android/.test(userAgent);
 
 let installed = matchMedia('(display-mode: standalone)').matches || 'standalone' in navigator && navigator.standalone === true;
@@ -29,11 +29,12 @@ window.addEventListener('appinstalled', () => {
   changed();
 });
 
+export const isInstalled = () => installed;
 const useInstalled = () => useSyncExternalStore(subscribe, () => installed);
 const useOffer = () => useSyncExternalStore(subscribe, () => offer);
 
 const AppleSteps = () => (
-  <p>Dans Safari, touche <strong>Partager</strong> <Icon name="share" />, parfois rangé dans le menu « ··· », puis <strong>Sur l'écran d'accueil</strong>. À la première ouverture, reconnecte-toi avec ton prénom et ton code.</p>
+  <p>Dans Safari, touche <strong>Partager</strong> <Icon name="share" />, parfois rangé dans le menu « ··· », puis <strong>Sur l'écran d'accueil</strong>. À la première ouverture, reconnecte-toi avec ton prénom et ton code. C'est aussi ce qui permet de recevoir les notifications.</p>
 );
 const AndroidSteps = () => (
   <p>Dans Chrome, ouvre le menu <strong>⋮</strong>, puis touche <strong>Ajouter à l'écran d'accueil</strong>.</p>
@@ -68,14 +69,17 @@ function wasDismissed() {
   try { return localStorage.getItem(DISMISSED) === '1'; } catch { return false; }
 }
 
+let dismissed = wasDismissed();
+export const useShowsInstall = () =>
+  useSyncExternalStore(subscribe, () => !installed && !dismissed && (isApple || isAndroid));
+
 /** Proposé sur téléphone tant que l'application n'est pas installée, et qu'on ne l'a pas écarté. */
 export function InstallCard() {
-  const done = useInstalled();
-  const [hidden, setHidden] = useState(wasDismissed);
-  if (done || hidden || !(isApple || isAndroid)) return null;
+  if (!useShowsInstall()) return null;
   const dismiss = () => {
     try { localStorage.setItem(DISMISSED, '1'); } catch { /* Navigation privée : on le reproposera. */ }
-    setHidden(true);
+    dismissed = true;
+    changed();
   };
   return (
     <aside className="callout" aria-labelledby="installer">

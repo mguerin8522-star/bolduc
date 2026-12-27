@@ -6,6 +6,7 @@ import { type Draft, dropDraft, keepDraft, keptDraft } from '../drafts.ts';
 import { people, plural } from '../format.ts';
 import { InstallCard } from '../install.tsx';
 import { ItemDetails } from '../ItemDetails.tsx';
+import { NotificationsCard } from '../notifications.tsx';
 import { Link, navigate } from '../router.tsx';
 import { Dialog, Field, Icon, Parcel, Pending, Problem, notify, onFormSubmit, useTitle } from '../ui.tsx';
 
@@ -80,9 +81,11 @@ export function MyList({ session, adding }: { session: Session; adding: boolean 
     <>
       <Parcel paper={session.me.paper} title="Ma liste">{wanted && (wanted.length ? plural(wanted.length, 'idée') : 'Aucune idée')}</Parcel>
       <InstallCard />
+      <NotificationsCard />
       {!session.groups.length && (
         <p className="notice">Pour l'instant, personne ne voit ta liste. <Link to="/listes">Crée un groupe</Link> et invite tes proches.</p>
       )}
+      {!!session.asks.length && <Asked names={session.asks} />}
       <button type="button" className="primary wide" onClick={() => add()}><Icon name="plus" />Ajouter une idée</button>
       {!items && <Pending error={error} />}
       {wanted?.length === 0 && (
@@ -127,6 +130,20 @@ export function MyList({ session, adding }: { session: Session; adding: boolean 
       )}
       {draft && <ItemForm draft={draft} hint={hint} groups={session.groups} onClose={close} />}
     </>
+  );
+}
+
+function Asked({ names }: { names: string[] }) {
+  const { run, busy, error } = useAction();
+  return (
+    <aside className="callout" aria-labelledby="demande">
+      <div className="dialog-head">
+        <h2 id="demande">{people(names, 0)} {names.length > 1 ? 'aimeraient' : 'aimerait'} des idées pour ta liste</h2>
+        <button type="button" className="quiet square" aria-label="Fermer la demande" disabled={busy} onClick={() => void run(() => post('/asks/close'))}><Icon name="close" /></button>
+      </div>
+      <p>Note ce qui te ferait plaisir, même en deux mots.</p>
+      <Problem>{error}</Problem>
+    </aside>
   );
 }
 

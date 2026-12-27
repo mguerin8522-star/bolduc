@@ -1,5 +1,5 @@
 /**
- * Garde l'application sur l'appareil pour qu'elle s'ouvre sans réseau. Les listes, elles,
+ * Garde l'application sur l'appareil pour qu'elle s'ouvre sans réseau, et reçoit les notifications. Les listes, elles,
  * sont gardées par src/copies.ts. vite.config.ts y inscrit la version et la liste des fichiers.
  */
 const CACHE = 'bolduc-__VERSION__';
@@ -49,4 +49,28 @@ self.addEventListener('fetch', (event) => {
   else if (url.pathname !== '/' && FILES.includes(url.pathname)) {
     event.respondWith(caches.match(url.pathname, { cacheName: CACHE }).then((kept) => kept ?? fetch(request)));
   }
+});
+
+// --- Notifications ------------------------------------------------------------------
+
+self.addEventListener('push', (event) => {
+  const message = event.data?.json() ?? {};
+  event.waitUntil((async () => {
+    await self.registration.showNotification(message.title ?? 'Bolduc', {
+      body: message.body, icon: '/icone-192.png', tag: message.tag, lang: 'fr', data: { url: message.url ?? '/' },
+    });
+    // Une page déjà ouverte se met à jour toute seule.
+    for (const page of await self.clients.matchAll({ type: 'window' })) page.postMessage({});
+  })());
+});
+
+self.addEventListener('notificationclick', (event) => {
+  const { url } = event.notification.data;
+  event.notification.close();
+  event.waitUntil((async () => {
+    const [page] = await self.clients.matchAll({ type: 'window' });
+    if (!page) return self.clients.openWindow(url);
+    await page.focus().catch(() => {});
+    page.postMessage({ open: url });
+  })());
 });
