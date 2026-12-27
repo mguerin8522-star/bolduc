@@ -192,8 +192,9 @@ function useLinkReader(form: React.RefObject<HTMLFormElement | null>, known: str
       onPhoto(image);
       filled.push('photo');
     }
-    if (filled.length) setMessage(`Rempli depuis ${siteName(url)}\u00a0: ${filled.join(', ')}.${filled.includes('prix') ? ' Vérifie que le prix est le bon.' : ''}`);
-    else if (!page?.title && !page?.price && !image) setMessage(`${siteName(url)} ne nous laisse pas lire sa page. Le lien est gardé, complète le reste toi-même.`);
+    if (page?.guessed && filled.length) setMessage(`${siteName(url)} ne nous laisse pas lire sa page. Le nom vient du lien\u00a0: vérifie-le, et complète le reste.`);
+    else if (filled.length) setMessage(`Rempli depuis ${siteName(url)}\u00a0: ${filled.join(', ')}.${filled.includes('prix') ? ' Vérifie que le prix est le bon.' : ''}`);
+    else if (!page || page.guessed || (!page.title && !page.price && !image)) setMessage(`${siteName(url)} ne nous laisse pas lire sa page. Le lien est gardé, complète le reste toi-même.`);
   }
 
   return {

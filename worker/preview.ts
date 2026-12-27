@@ -2,7 +2,7 @@ import type { Preview } from '../shared/types.ts';
 
 /**
  * Lit la page d'un produit pour en tirer un nom, un prix et une photo. Beaucoup de boutiques refusent :
- * dans ce cas on ne trouve rien, et la personne remplit à la main.
+ * dans ce cas on se contente du nom écrit dans l'adresse, et la personne complète à la main.
  */
 const NOTHING: Preview = { title: null, price: null, image: null };
 const AGENT = 'Mozilla/5.0 (compatible; Bolduc/1.0; link preview)';
@@ -18,6 +18,31 @@ export function publicUrl(value: unknown, base?: string): URL | null {
   if (!/^([a-z0-9_-]+\.)+[a-z][a-z0-9-]*[a-z0-9]\.?$/.test(host)) return null;
   if (/\.(local|localhost|internal|lan|home|corp|arpa|test|invalid|onion)\.?$/.test(host)) return null;
   return url;
+}
+
+/** Le titre d'un écran « Êtes-vous un robot ? », ou le seul nom de la boutique, n'est pas celui d'un produit. */
+function isProductName(title: string, host: string) {
+  const letters = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const site = host.replace(/^www\./, '');
+  return ![letters(site), letters(site.slice(0, site.lastIndexOf('.')))].includes(letters(title))
+    && !/^(just a moment|un instant…|un instant\.\.\.|access denied|accès refusé|attention required|robot check|are you a robot|pardon our|captcha|(error|erreur) \d{3}|[45]0\d (error|erreur|forbidden|not found))/i.test(title);
+}
+
+/** « /p/sac-a-dos-38l-bleu/352976 » donne « Sac a dos 38l bleu ». */
+export function nameFromLink(url: URL): string | null {
+  let best: string[] = [];
+  for (const part of url.pathname.split('/')) {
+    let text = part;
+    try { text = decodeURIComponent(part); } catch { /* Adresse mal écrite : on la prend telle quelle. */ }
+    const words = text.replace(/\.(html?|aspx?|php)$/i, '').split(/[-_+\s]+/).filter(Boolean);
+    // Les références du catalogue, au début ou à la fin.
+    const isReference = (word = '') => /^\d{5,}$|^(?=.*\d{4})[a-z\d]{6,}$/i.test(word);
+    while (words.length && (isReference(words.at(-1)) || /^p$/i.test(words.at(-1)!))) words.pop();
+    while (words.length && (isReference(words[0]) || /^p$/i.test(words[0]))) words.shift();
+    if (words.filter((word) => /\p{L}{2}/u.test(word)).length >= 2 && words.length > best.length) best = words;
+  }
+  const name = best.join(' ').slice(0, 120).trim();
+  return name ? name[0].toUpperCase() + name.slice(1) : null;
 }
 
 /** Suit les redirections une à une, pour vérifier chaque adresse. */
@@ -127,8 +152,9 @@ export function readPage(html: string, base: string): Preview {
   const specific = [offer?.priceSpecification].flat()[0] as Json | undefined;
   const title = firstText(product?.name) ?? meta['og:title'] ?? meta['twitter:title'] ?? html.match(/<title\b[^>]*>([^<]{1,500})/i)?.[1];
   const image = firstText(product?.image) ?? meta['og:image:secure_url'] ?? meta['og:image'] ?? meta['twitter:image'];
+  const name = title ? decode(title).replace(/\s+/g, ' ').trim().slice(0, 120) : '';
   return {
-    title: title ? decode(title).replace(/\s+/g, ' ').trim().slice(0, 120) || null : null,
+    title: name && isProductName(name, new URL(base).hostname) ? name : null,
     price: euros(offer?.price ?? offer?.lowPrice ?? specific?.price, offer?.priceCurrency ?? specific?.priceCurrency)
       ?? euros(meta['product:price:amount'] ?? meta['og:price:amount'] ?? meta.price, meta['product:price:currency'] ?? meta['og:price:currency'] ?? meta.pricecurrency),
     image: publicUrl(image && decode(image), base)?.href ?? null,
@@ -154,9 +180,17 @@ function toBase64(bytes: Uint8Array) {
 
 /** `image` est renvoyée en « data: » : l'appareil la réduit avant de l'enregistrer, et la boutique ne voit pas qui regarde. */
 export async function preview(address: unknown, web: typeof fetch): Promise<Preview> {
+  const start = publicUrl(address);
+  if (!start) return NOTHING;
+  const found = await readProduct(start, web);
+  if (found.title) return found;
+  const title = nameFromLink(start);
+  return title ? { ...found, title, guessed: true } : found;
+}
+
+async function readProduct(start: URL, web: typeof fetch): Promise<Preview> {
   try {
-    const start = publicUrl(address);
-    const page = start && (await open(start, 'text/html,application/xhtml+xml', web));
+    const page = await open(start, 'text/html,application/xhtml+xml', web);
     if (!page || !/html/.test(page.response.headers.get('content-type') ?? '')) return NOTHING;
     const { bytes } = await readUpTo(page.response, PAGE_BYTES);
     const charset = page.response.headers.get('content-type')?.match(/charset="?([\w-]+)/i)?.[1]

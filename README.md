@@ -43,7 +43,7 @@ Pour retrouver l'application comme les autres sur un téléphone (l'application 
 
 - **Signaler ou bloquer** se trouve en bas de la liste de chaque personne. Les signalements arrivent dans **Mon profil → Signalements** de la personne qui administre.
 - Chacun peut supprimer son compte sur `/suppression`, avec ou sans l'application installée.
-- La lecture d'un lien (`worker/preview.ts`) n'accepte que des sites publics. Certaines boutiques la refusent : on remplit alors à la main.
+- La lecture d'un lien (`worker/preview.ts`) n'accepte que des sites publics. Amazon, Fnac, Decathlon ou Cultura la refusent souvent : le nom vient alors de l'adresse, et le reste se remplit à la main.
 - `/confidentialite` et `/conditions` sont des **projets**, dans `src/pages/Legal.tsx`. Avant une ouverture au public : renseigner `CONTACT`, faire relire les textes, puis passer `DRAFT` à `false`. Toute nouvelle donnée enregistrée doit y être décrite.
 
 ## Notifications

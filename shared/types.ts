@@ -150,7 +150,11 @@ export type Report = {
 export type Account = { id: string; name: string; paper: number; isAdmin: boolean; groups: string[] };
 
 /** Ce que le serveur a pu lire sur la page d'un produit. */
-export type Preview = { title: string | null; price: string | null; image: string | null };
+export type Preview = {
+  title: string | null; price: string | null; image: string | null;
+  /** La page n'a rien donné : le nom vient de l'adresse elle-même. */
+  guessed?: true;
+};
 
 /** Taille d'une photo enregistrée, une fois réduite par l'appareil. */
 export const MAX_PHOTO_BYTES = 200_000;

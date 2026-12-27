@@ -1,7 +1,7 @@
 /// <reference types="@cloudflare/workers-types" />
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { preview, publicUrl, readPage } from '../worker/preview.ts';
+import { nameFromLink, preview, publicUrl, readPage } from '../worker/preview.ts';
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
 /** Un faux web : chaque adresse donne une réponse. */
@@ -49,6 +49,25 @@ test('sans fiche, les balises suffisent ; une autre monnaie est ignorée', () =>
   assert.equal(read('<title>Juste &lt;un&gt; titre</title>').title, 'Juste <un> titre');
   assert.deepEqual(read('<script type="application/ld+json">{ cassé "@type"</script>'), { title: null, price: null, image: null });
   assert.equal(read('<meta property="og:image" content="http://127.0.0.1/x.png">').image, null);
+});
+
+test("quand la boutique refuse, le nom vient de l'adresse", async () => {
+  const names = [
+    ['https://www.fnac.com/a16150906/Le-Petit-Prince-Manuel-Christine-Michaud', 'Le Petit Prince Manuel Christine Michaud'],
+    ['https://www.cultura.com/p-the-little-prince-collector-s-edition-9780008589615.html', 'The little prince collector s edition'],
+    ['https://www.decathlon.fr/p/sac-a-dos-de-randonnee-38l-mh500-bleu/352976/c188m8916236', 'Sac a dos de randonnee 38l mh500 bleu'],
+    ['https://www.amazon.fr/Catan-Jeu-soci%C3%A9t%C3%A9/dp/B0CJ9Q1234/ref=sr_1_1?keywords=catan', 'Catan Jeu société'],
+    ['https://www.amazon.fr/dp/2070612759', null], ['https://exemple.fr/', null], ['https://exemple.fr/%E0%A4%A', null],
+  ] as const;
+  for (const [link, name] of names) assert.equal(nameFromLink(new URL(link)), name, link);
+
+  const refuse = (async () => new Response('non', { status: 403, headers: { 'content-type': 'text/html' } })) as unknown as typeof fetch;
+  assert.deepEqual(await preview(names[2][0], refuse), { title: names[2][1], price: null, image: null, guessed: true });
+  const robot = (async () => new Response('<title>Amazon.fr</title>', { headers: { 'content-type': 'text/html' } })) as unknown as typeof fetch;
+  assert.deepEqual(await preview('https://www.amazon.fr/dp/2070612759', robot), { title: null, price: null, image: null });
+  assert.equal((await preview(names[3][0], robot)).title, 'Catan Jeu société');
+  for (const title of ['Robot de cuisine', '400 recettes', 'Erreur de casting', 'Un instant de bonheur']) assert.equal(readPage(`<title>${title}</title>`, 'https://exemple.fr/').title, title);
+  for (const title of ['Just a moment...', '403 Forbidden', 'Error 404', 'Exemple']) assert.equal(readPage(`<title>${title}</title>`, 'https://exemple.fr/').title, null);
 });
 
 test('un refus, une page trop particulière ou une fausse image ne bloquent rien', async () => {
