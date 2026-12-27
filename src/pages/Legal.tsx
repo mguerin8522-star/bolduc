@@ -19,7 +19,7 @@ function Paper({ title, draft, children }: { title: string; draft?: boolean; chi
   useTitle(title);
   return (
     <main className="legal">
-      <p className="brand"><Link to="/">Bolduc</Link></p>
+      <p className="brand"><Link to="/">Chut Cadeau</Link></p>
       <h1>{title}</h1>
       {draft && <p className="hint">Mis à jour le {UPDATED}</p>}
       {draft && DRAFT && <p className="notice">Projet de texte, pas encore relu par un juriste. Il décrit déjà ce que fait l'application.</p>}
@@ -47,11 +47,11 @@ export const Agreement = () => (
 
 const Contact = () => CONTACT
   ? <>{CONTACT.name}, <a href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a></>
-  : <>la personne qui administre Bolduc, celle qui t'a invité ou que ton groupe peut t'indiquer</>;
+  : <>la personne qui administre Chut Cadeau, celle qui t'a invité ou que ton groupe peut t'indiquer</>;
 
 export const Privacy = () => (
   <Paper title="Politique de confidentialité" draft>
-    <p>Bolduc sert à partager des listes de cadeaux entre proches. Il ne contient ni publicité, ni outil de mesure d'audience, et tes données ne sont ni vendues ni louées.</p>
+    <p>Chut Cadeau sert à partager des listes de cadeaux entre proches. Il ne contient ni publicité, ni outil de mesure d'audience, et tes données ne sont ni vendues ni louées.</p>
 
     <h2>Qui est responsable</h2>
     <p>Pour toute question ou demande : <Contact />.</p>
@@ -65,11 +65,11 @@ export const Privacy = () => (
       <li><strong>Tes appareils :</strong> si tu actives les notifications, l'adresse technique qui permet de les envoyer.</li>
       <li><strong>Ton adresse IP :</strong> gardée un quart d'heure environ pour limiter les essais de code. L'hébergeur peut aussi la garder quelques jours dans ses journaux techniques.</li>
     </ul>
-    <p>Bolduc ne demande ni nom de famille, ni adresse e-mail, ni numéro de téléphone, et n'accède ni à ta position ni à tes contacts.</p>
+    <p>Chut Cadeau ne demande ni nom de famille, ni adresse e-mail, ni numéro de téléphone, et n'accède ni à ta position ni à tes contacts.</p>
 
     <h2>À quoi ça sert</h2>
     <p>Uniquement à faire fonctionner l'application et à la protéger. Les notifications, rappels d'anniversaire compris, reposent sur ton accord, que tu peux retirer à tout moment dans ton profil.</p>
-    <p>Quand tu colles le lien d'un produit, c'est le serveur de Bolduc qui ouvre la page de la boutique pour y lire le nom, le prix et la photo. Rien sur toi ne lui est transmis.</p>
+    <p>Quand tu colles le lien d'un produit, c'est le serveur de Chut Cadeau qui ouvre la page de la boutique pour y lire le nom, le prix et la photo. Rien sur toi ne lui est transmis.</p>
 
     <h2>Qui voit quoi</h2>
     <ul>
@@ -103,7 +103,7 @@ export const Terms = () => (
     <p>En créant un compte, tu acceptes ces règles. Elles sont courtes, prends une minute pour les lire.</p>
 
     <h2>Le service</h2>
-    <p>Bolduc permet de noter des idées de cadeaux, de les partager dans des groupes et de réserver celles des autres sans gâcher la surprise. Il est gratuit. L'application ne vend rien et ne gère aucun paiement : les achats se font ailleurs, et l'argent d'un cadeau à plusieurs se règle entre vous.</p>
+    <p>Chut Cadeau permet de noter des idées de cadeaux, de les partager dans des groupes et de réserver celles des autres sans gâcher la surprise. Il est gratuit. L'application ne vend rien et ne gère aucun paiement : les achats se font ailleurs, et l'argent d'un cadeau à plusieurs se règle entre vous.</p>
 
     <h2>Ton compte</h2>
     <ul>
@@ -127,10 +127,10 @@ export const Terms = () => (
     <p>En bas de la liste de chaque personne, « Signaler ou bloquer » permet de prévenir la personne qui administre, ou de ne plus se voir. Elle peut retirer une idée ou supprimer un compte qui ne respecte pas ces règles.</p>
 
     <h2>Tes contenus</h2>
-    <p>Ce que tu écris reste à toi. Tu autorises seulement Bolduc à l'enregistrer et à le montrer aux personnes que tu as choisies.</p>
+    <p>Ce que tu écris reste à toi. Tu autorises seulement Chut Cadeau à l'enregistrer et à le montrer aux personnes que tu as choisies.</p>
 
     <h2>Nos limites</h2>
-    <p>Bolduc est proposé tel quel. Nous faisons de notre mieux, mais une panne ou une erreur reste possible : vérifie avant un achat important. Rien ici ne retire les droits que la loi te donne.</p>
+    <p>Chut Cadeau est proposé tel quel. Nous faisons de notre mieux, mais une panne ou une erreur reste possible : vérifie avant un achat important. Rien ici ne retire les droits que la loi te donne.</p>
 
     <h2>Partir, ou changer les règles</h2>
     <p>Tu peux <Link to="/suppression">supprimer ton compte</Link> à tout moment. Si ces conditions changent de façon importante, l'application te préviendra. Le droit français s'applique.</p>
@@ -156,12 +156,12 @@ export function Deletion({ home }: { home?: Home }) {
   if (done) {
     return (
       <Paper title="Ton compte est supprimé">
-        <p>Ta liste, tes réservations et tes informations sont effacées. Merci d'être passé par Bolduc.</p>
+        <p>Ta liste, tes réservations et tes informations sont effacées. Merci d'être passé par Chut Cadeau.</p>
       </Paper>
     );
   }
   return (
-    <Paper title="Supprimer mon compte Bolduc">
+    <Paper title="Supprimer mon compte Chut Cadeau">
       <p>La suppression est immédiate et définitive. Sont effacés :</p>
       <ul>
         <li>ton prénom, ton anniversaire et ton code ;</li>

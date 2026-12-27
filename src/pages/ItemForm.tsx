@@ -121,7 +121,7 @@ export function ItemForm({ draft, forName, hint, groups, onClose }: {
         <Field label="Idée de cadeau" name="title" required maxLength={120} defaultValue={start.title} autoComplete="off" placeholder={hint?.title} />
         <div className="field">
           <Field label="Lien vers le produit" name="url" inputMode="url" defaultValue={start.url} autoComplete="off"
-            autoCapitalize="none" spellCheck={false} placeholder="https://" hint="Facultatif. Colle l'adresse du produit : Bolduc essaie de remplir le reste."
+            autoCapitalize="none" spellCheck={false} placeholder="https://" hint="Facultatif. Colle l'adresse du produit : Chut Cadeau essaie de remplir le reste."
             onBlur={(event) => read(event.target.value)}
             onChange={({ target }) => {
               // Un lien collé arrive d'un bloc : on le lit aussitôt. Tapé lettre par lettre, on attend la sortie du champ.

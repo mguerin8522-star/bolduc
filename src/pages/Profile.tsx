@@ -42,7 +42,7 @@ export function Profile({ session: { me } }: { session: Session }) {
 
       <section>
         <button type="button" className="plain" onClick={() => void post('/logout').then(async () => { await forgetDevice(); await forget(); navigate('/'); }, (failure: Error) => notify(failure.message))}>Se déconnecter</button>
-        <Link to="/decouvrir" className="discover-link">Comment marche Bolduc ?</Link>
+        <Link to="/decouvrir" className="discover-link">Comment marche Chut Cadeau ?</Link>
         <LegalLinks />
       </section>
     </>
@@ -79,7 +79,7 @@ function SiteInvite() {
   const { run, busy, error } = useAction();
   return (
     <section>
-      <h2>Inviter sur Bolduc, sans groupe</h2>
+      <h2>Inviter sur Chut Cadeau, sans groupe</h2>
       <p>La personne crée son compte sans rejoindre aucun groupe. Elle ne voit aucune liste, personne ne voit la sienne, et elle peut créer ses propres groupes.</p>
       {!data && <Pending error={failure} />}
       {data && !data.token && (
@@ -87,7 +87,7 @@ function SiteInvite() {
       )}
       {data?.token && (
         <>
-          <ShareLink url={`${location.origin}/invitation/${data.token}`} message="Rejoins-moi sur Bolduc : note tes idées de cadeaux et partage-les avec tes proches." />
+          <ShareLink url={`${location.origin}/invitation/${data.token}`} message="Rejoins-moi sur Chut Cadeau : note tes idées de cadeaux et partage-les avec tes proches." />
           <ConfirmButton label="Changer le lien" title="Changer ce lien d'invitation ?" confirm="Changer le lien"
             action={async () => { await post('/accounts/invite'); await refresh(); }}>
             L'ancien lien ne marchera plus. Les comptes déjà créés restent.
@@ -141,7 +141,7 @@ function Accounts({ myId }: { myId: string }) {
       {link && (
         <Dialog title={`Nouveau code pour ${link.name}`} onClose={() => setLink(null)}>
           <p>Envoie ce lien à {link.name}, et à personne d'autre. Il marche une seule fois, pendant 7 jours.</p>
-          <ShareLink url={link.url} message={`${link.name}, choisis ton nouveau code Bolduc ici.`} />
+          <ShareLink url={link.url} message={`${link.name}, choisis ton nouveau code Chut Cadeau ici.`} />
         </Dialog>
       )}
     </section>

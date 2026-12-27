@@ -52,7 +52,7 @@ function ChildForm({ child, groups, onClose }: { child?: Child; groups: Session[
   });
   return (
     <Dialog title={child ? `Liste de ${child.name}` : 'Liste pour un enfant'} onClose={onClose}>
-      {!child && <p>Pour un enfant, ou un proche qui n'utilise pas Bolduc. Pas de compte ni de code : c'est toi qui la remplis.</p>}
+      {!child && <p>Pour un enfant, ou un proche qui n'utilise pas Chut Cadeau. Pas de compte ni de code : c'est toi qui la remplis.</p>}
       <form onSubmit={submit}>
         <Field label="Prénom" name="name" required maxLength={40} defaultValue={child?.name} autoComplete="off" />
         <BirthdayField value={child?.birthday ?? null} />

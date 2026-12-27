@@ -89,7 +89,7 @@ const PUSH_HOSTS = /^(fcm\.googleapis\.com|([a-z0-9-]+\.)*push\.apple\.com|([a-z
 export function readEndpoint(value: unknown) {
   const url = typeof value === 'string' && value.length <= 1000 && URL.canParse(value) ? new URL(value) : null;
   if (!url || url.protocol !== 'https:' || url.port || url.username || !PUSH_HOSTS.test(url.hostname)) {
-    throw new UserError(400, 'Ce navigateur ne permet pas de recevoir les notifications de Bolduc.');
+    throw new UserError(400, 'Ce navigateur ne permet pas de recevoir les notifications de Chut Cadeau.');
   }
   return url.href;
 }

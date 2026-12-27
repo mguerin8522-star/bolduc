@@ -86,7 +86,7 @@ export function Asked({ names, child }: { names: string[]; child?: { id: string;
         <h2 id="demande">{people(names, 0)} {names.length > 1 ? 'aimeraient' : 'aimerait'} des idées pour {child ? `la liste de ${child.name}` : 'ta liste'}</h2>
         <button type="button" className="quiet square" aria-label="Fermer la demande" disabled={busy} onClick={() => void run(() => post('/asks/close', { pour: child?.id }))}><Icon name="close" /></button>
       </div>
-      <p>Note ce qui {child ? 'lui' : 'te'} ferait plaisir, même en deux mots. Bolduc préviendra {people(names, 0)}.</p>
+      <p>Note ce qui {child ? 'lui' : 'te'} ferait plaisir, même en deux mots. Chut Cadeau préviendra {people(names, 0)}.</p>
       <Problem>{error}</Problem>
     </aside>
   );

@@ -32,7 +32,7 @@ function SafetyDialog({ person: { id, name: listName, managedBy, items, isAdmin 
   async function cut() {
     // La page change avant de tout recharger : cette liste n'est plus visible.
     if (!(await block.run(async () => { await post(`/people/${id}/block`); navigate('/listes'); }))) return;
-    notify(`${name} et toi ne vous voyez plus sur Bolduc.`);
+    notify(`${name} et toi ne vous voyez plus sur Chut Cadeau.`);
   }
 
   return (
@@ -40,8 +40,8 @@ function SafetyDialog({ person: { id, name: listName, managedBy, items, isAdmin 
       <form onSubmit={send}>
         <h3>Signaler</h3>
         {isAdmin
-          ? <p className="notice">{name} administre Bolduc et recevra ce signalement. Si le problème vient de là, mieux vaut bloquer, ou en parler à un proche.</p>
-          : <p className="hint">La personne qui administre Bolduc verra ton prénom et ce que tu signales. {name} n'en saura rien.</p>}
+          ? <p className="notice">{name} administre Chut Cadeau et recevra ce signalement. Si le problème vient de là, mieux vaut bloquer, ou en parler à un proche.</p>
+          : <p className="hint">La personne qui administre Chut Cadeau verra ton prénom et ce que tu signales. {name} n'en saura rien.</p>}
         <fieldset>
           <legend>Quel est le problème ?</legend>
           {Object.entries(REPORT_REASONS).map(([value, label]) => (
@@ -123,7 +123,7 @@ export function Reports() {
               {item?.present && (
                 <ConfirmButton label="Retirer l'idée" title="Retirer cette idée ?" confirm="Retirer l'idée"
                   action={async () => { await post(`/accounts/reports/${id}/remove-item`); await refresh(); }}>
-                  Elle disparaîtra de la liste de {person.name}, sans que Bolduc lui envoie de message. Pense à l'en informer si besoin.
+                  Elle disparaîtra de la liste de {person.name}, sans que Chut Cadeau lui envoie de message. Pense à l'en informer si besoin.
                 </ConfirmButton>
               )}
             </div>

@@ -56,7 +56,7 @@ self.addEventListener('fetch', (event) => {
 self.addEventListener('push', (event) => {
   const message = event.data?.json() ?? {};
   event.waitUntil((async () => {
-    await self.registration.showNotification(message.title ?? 'Bolduc', {
+    await self.registration.showNotification(message.title ?? 'Chut Cadeau', {
       body: message.body, icon: '/icone-192.png', tag: message.tag, lang: 'fr', data: { url: message.url ?? '/' },
     });
     // Une page déjà ouverte se met à jour toute seule.

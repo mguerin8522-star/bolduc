@@ -12,7 +12,7 @@ export function Cover({ title, paper = 0, children }: { title: string; paper?: n
   return (
     <main className={`cover paper paper-${paper}`}>
       <div className="card">
-        <p className="brand">Bolduc</p>
+        <p className="brand">Chut Cadeau</p>
         <h1>{title}</h1>
         {children}
         <LegalLinks />
@@ -64,7 +64,7 @@ export const Login = () => (
   <Cover title="Te revoilà">
     <LoginForm />
     <p className="hint">Code oublié ? La personne qui administre l'application peut t'envoyer un lien pour en choisir un autre. Première visite ? Il te faut un lien d'invitation.</p>
-    <Link to="/decouvrir" className="discover-link">Comment marche Bolduc ?</Link>
+    <Link to="/decouvrir" className="discover-link">Comment marche Chut Cadeau ?</Link>
   </Cover>
 );
 
@@ -89,7 +89,7 @@ export function Invitation({ token, home }: { token: string; home: Exclude<Home,
       navigate('/decouvrir', { replace: true });
      });
   });
-  const title = invite.id ? `Rejoins «\u00a0${invite.groupName}\u00a0» sur Bolduc` : `${invite.ownerName} t'invite sur Bolduc`;
+  const title = invite.id ? `Rejoins «\u00a0${invite.groupName}\u00a0» sur Chut Cadeau` : `${invite.ownerName} t'invite sur Chut Cadeau`;
 
   if (home.state === 'in' && !invite.id) {
     return (

@@ -1,4 +1,4 @@
-# Bolduc
+# Chut Cadeau
 
 Nos listes de cadeaux pour Noël et les anniversaires. Chacun remplit la sienne au fil de l'année, les autres y piochent.
 
@@ -32,12 +32,12 @@ Par défaut, seule la personne qui gère le groupe voit ce lien. Elle peut coche
 
 Un **QR code** est proposé à côté de chaque lien, pratique quand on est ensemble.
 
-Pour inviter quelqu'un sans l'ajouter à un de tes groupes : Mon profil → **Inviter sur Bolduc, sans groupe**. Il crée ensuite les siens. Ce lien est réservé à la personne qui administre, et n'existe pas tant qu'elle ne l'a pas créé.
+Pour inviter quelqu'un sans l'ajouter à un de tes groupes : Mon profil → **Inviter sur Chut Cadeau, sans groupe**. Il crée ensuite les siens. Ce lien est réservé à la personne qui administre, et n'existe pas tant qu'elle ne l'a pas créé.
 
 Pour retrouver l'application comme les autres sur un téléphone (l'application l'explique aussi à chacun) :
 
 - iPhone, dans Safari : Partager, puis **Sur l'écran d'accueil** ;
-- Android, dans Chrome : menu ⋮, puis **Ajouter à l'écran d'accueil**. On peut alors partager une page de boutique directement vers Bolduc.
+- Android, dans Chrome : menu ⋮, puis **Ajouter à l'écran d'accueil**. On peut alors partager une page de boutique directement vers Chut Cadeau.
 
 ## Sécurité et textes légaux
 
@@ -48,7 +48,7 @@ Pour retrouver l'application comme les autres sur un téléphone (l'application 
 
 ## Notifications
 
-Chacun les accepte une fois par appareil, depuis **Ma liste** ou **Mon profil → Notifications**. Sur iPhone et iPad, il faut d'abord ajouter Bolduc à l'écran d'accueil et l'ouvrir par son icône.
+Chacun les accepte une fois par appareil, depuis **Ma liste** ou **Mon profil → Notifications**. Sur iPhone et iPad, il faut d'abord ajouter Chut Cadeau à l'écran d'accueil et l'ouvrir par son icône.
 
 Les rappels d'anniversaire partent chaque matin (`triggers` dans `wrangler.jsonc`). Chacun peut les couper dans **Mon profil → Notifications**.
 
@@ -80,4 +80,4 @@ npm run check    # vérification des types
 
 `src/service-worker.js` et `src/copies.ts` gèrent l'usage sans réseau : augmente le numéro dans `copies.ts` si la forme des données change.
 Pour changer la base, ajoute une étape à la fin de `MIGRATIONS` dans `worker/schema.ts`.
-Pour changer le nom, cherche « Bolduc » dans `index.html`, `public/manifest.webmanifest` et `src/`.
+Pour changer le nom, cherche « Chut Cadeau » dans `index.html`, `public/manifest.webmanifest`, `src/` et `worker/`. L'application s'appelait Bolduc : ce mot reste dans l'adresse, le cookie et le stockage des navigateurs. Ne l'y change pas, sinon tout le monde serait déconnecté ou perdrait l'adresse du site.

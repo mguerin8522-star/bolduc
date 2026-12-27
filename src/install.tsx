@@ -84,7 +84,7 @@ export function InstallCard() {
   return (
     <aside className="callout" aria-labelledby="installer">
       <div className="dialog-head">
-        <h2 id="installer">Garde Bolduc sous la main</h2>
+        <h2 id="installer">Garde Chut Cadeau sous la main</h2>
         <button type="button" className="quiet square" aria-label="Masquer" onClick={dismiss}><Icon name="close" /></button>
       </div>
       <Steps />

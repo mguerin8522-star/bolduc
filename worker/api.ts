@@ -596,7 +596,7 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
       throw new UserError(400, 'Ce code est incorrect.');
     }
     if (me.is_admin && one('SELECT 1 AS ok FROM people WHERE id <> ? AND managed_by IS NULL LIMIT 1', me.id)) {
-      throw new UserError(400, "Tu administres Bolduc : ton compte ne peut pas être supprimé tant que d'autres personnes l'utilisent.");
+      throw new UserError(400, "Tu administres Chut Cadeau : ton compte ne peut pas être supprimé tant que d'autres personnes l'utilisent.");
     }
     deletePerson(me.id);
     deleteCookie(c, COOKIE, { path: '/' });

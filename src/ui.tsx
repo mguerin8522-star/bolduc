@@ -98,7 +98,7 @@ export function Pending({ error }: { error?: ApiFailure }) {
 
 export function useTitle(title: string) {
   useEffect(() => {
-    document.title = title === 'Bolduc' ? title : `${title} · Bolduc`;
+    document.title = title === 'Chut Cadeau' ? title : `${title} · Chut Cadeau`;
   }, [title]);
 }
 
