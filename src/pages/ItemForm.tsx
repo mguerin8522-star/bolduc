@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Group, MyItem, Preview } from '../../shared/types.ts';
 import { patch, post, useAction } from '../api.ts';
 import { type Draft, dropDraft, keepDraft, keptDraft } from '../drafts.ts';
@@ -130,7 +130,12 @@ export function ItemForm({ draft, forName, hint, groups, onClose }: {
             }} />
           <div role="status">{(reading || message) && <p className="notice">{reading ? 'Lecture de la page…' : message}</p>}</div>
         </div>
-        <PhotoField photo={photo === undefined ? draft.current : photo ?? undefined} onChange={(next) => setPhoto(next ?? (draft.current ? null : undefined))} />
+        <PhotoField photo={photo === undefined ? draft.current : photo ?? undefined} onChange={(next) => setPhoto(next ?? (draft.current ? null : undefined))}>
+          {/* Pour les idées notées avant les photos, ou quand la première lecture n'a rien donné. */}
+          {draft.id && draft.url && (
+            <button type="button" className="quiet" disabled={reading} onClick={() => read(String(new FormData(form.current!).get('url')), true)}>Prendre celle du lien</button>
+          )}
+        </PhotoField>
         <div className="columns">
           <Field label="Prix environ" name="price" inputMode="decimal" defaultValue={start.price} autoComplete="off" placeholder="25 €" />
           <Field label="Précisions" name="note" maxLength={500} defaultValue={start.note} autoComplete="off" placeholder={hint?.note ?? 'Taille, couleur…'} />
@@ -195,6 +200,7 @@ function useLinkReader(form: React.RefObject<HTMLFormElement | null>, known: str
     if (page?.guessed && filled.length) setMessage(`${siteName(url)} ne nous laisse pas lire sa page. Le nom vient du lien\u00a0: vérifie-le, et complète le reste.`);
     else if (filled.length) setMessage(`Rempli depuis ${siteName(url)}\u00a0: ${filled.join(', ')}.${filled.includes('prix') ? ' Vérifie que le prix est le bon.' : ''}`);
     else if (!page || page.guessed || (!page.title && !page.price && !image)) setMessage(`${siteName(url)} ne nous laisse pas lire sa page. Le lien est gardé, complète le reste toi-même.`);
+    else if (force) setMessage(`Rien de plus à reprendre sur ${siteName(url)}.`);
   }
 
   return {
@@ -203,7 +209,7 @@ function useLinkReader(form: React.RefObject<HTMLFormElement | null>, known: str
   };
 }
 
-function PhotoField({ photo, onChange }: { photo?: string; onChange: (photo: string | null) => void }) {
+function PhotoField({ photo, onChange, children }: { photo?: string; onChange: (photo: string | null) => void; children?: ReactNode }) {
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState('');
   async function pick(file?: File) {
@@ -223,6 +229,7 @@ function PhotoField({ photo, onChange }: { photo?: string; onChange: (photo: str
         {!photo && <Icon name="plus" />}{photo ? 'Changer la photo' : 'Ajouter une photo'}
       </button>
       {photo && <button type="button" className="quiet" onClick={() => onChange(null)}>Enlever</button>}
+      {!photo && children}
       <Problem>{error}</Problem>
     </div>
   );
