@@ -29,6 +29,22 @@ export function Lists({ session }: { session: Session }) {
           </section>
         );
       })}
+      {!!session.followed.length && (
+        <section className="group">
+          <div className="group-head"><h2>Reçues par un lien</h2></div>
+          {session.followed.map(({ managedBy, ...person }) => (
+            <Link to={`/listes/${person.id}`} className="row" key={person.id}>
+              <Patch paper={person.paper} name={person.name} />
+              <span className="row-text">
+                <strong>{person.name}</strong>
+                <small>{ideas(person)}</small>
+                {session.answers.includes(person.id) && <small className="soon">Nouvelles idées depuis ta demande</small>}
+                {managedBy && <small>Liste tenue par {managedBy}</small>}
+              </span>
+            </Link>
+          ))}
+        </section>
+      )}
       {!session.groups.length && <p className="hint">Tu n'es dans aucun groupe. Crée le tien, ou ouvre un lien d'invitation.</p>}
       <button type="button" className="quiet" onClick={() => setCreating(true)}><Icon name="plus" />Nouveau groupe</button>
       <Children session={session} />
@@ -37,18 +53,20 @@ export function Lists({ session }: { session: Session }) {
   );
 }
 
+/** « 4 idées, 2 libres » */
+const ideas = (list: { ideas: number; free?: number }) => (list.ideas === 0 ? "Pas encore d'idée"
+  : list.free === 0 ? `${plural(list.ideas, 'idée')}, tout est réservé`
+  : list.free === list.ideas ? plural(list.ideas, 'idée')
+  : `${plural(list.ideas, 'idée')}, ${plural(list.free!, 'libre')}`);
+
 function MemberRow({ member, answered }: { member: Member; answered: boolean }) {
   const soon = birthdaySoon(member.birthday);
-  const status = member.ideas === 0 ? 'Pas encore d’idée'
-    : member.free === 0 ? `${plural(member.ideas, 'idée')}, tout est réservé`
-    : member.free === member.ideas ? plural(member.ideas, 'idée')
-    : `${plural(member.ideas, 'idée')}, ${plural(member.free!, 'libre')}`;
   return (
     <Link to={`/listes/${member.id}`} className="row">
       <Patch paper={member.paper} name={member.name} />
       <span className="row-text">
         <strong>{member.name}</strong>
-        <small>{status}</small>
+        <small>{ideas(member)}</small>
         {answered && <small className="soon">Nouvelles idées depuis ta demande</small>}
         {member.managedBy && <small>Liste tenue par {member.managedBy.name}</small>}
         {soon && <small className="soon">Anniversaire {soon}</small>}

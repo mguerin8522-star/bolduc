@@ -34,7 +34,7 @@ const useInstalled = () => useSyncExternalStore(subscribe, () => installed);
 const useOffer = () => useSyncExternalStore(subscribe, () => offer);
 
 const AppleSteps = () => (
-  <p>Dans Safari, touche <strong>Partager</strong> <Icon name="share" />, parfois rangé dans le menu « ··· », puis <strong>Sur l'écran d'accueil</strong>. À la première ouverture, reconnecte-toi avec ton prénom et ton code. C'est aussi ce qui permet de recevoir les notifications.</p>
+  <p>Dans Safari, touche <strong>Partager</strong> <Icon name="share" />, parfois rangé dans le menu « ··· », puis <strong>Sur l'écran d'accueil</strong>. À la première ouverture, reconnecte-toi. C'est aussi ce qui permet de recevoir les notifications.</p>
 );
 const AndroidSteps = () => (
   <p>Dans Chrome, ouvre le menu <strong>⋮</strong>, puis touche <strong>Ajouter à l'écran d'accueil</strong>.</p>

@@ -9,6 +9,22 @@ export type Me = {
   isAdmin: boolean;
   /** Veut une notification avant les anniversaires. */
   reminders: boolean;
+  email: string;
+  /** Le lien qui ouvre ma liste sans compte. null : aucun. */
+  shareToken: string | null;
+};
+
+/** Une liste ajoutée par son lien, sans groupe commun. */
+export type Followed = { id: string; name: string; paper: number; ideas: number; free: number; managedBy: string | null };
+
+/** Un tirage au sort, tel que chacun a le droit de le voir. */
+export type Draw = {
+  name: string; budgetCents: number | null; at: number;
+  /** Quelqu'un est parti et il ne tombe plus juste : à refaire. */
+  broken: boolean;
+  people: string[];
+  /** À qui j'offre un cadeau. `for` : au nom d'un enfant dont je m'occupe. `changed` : la première personne tirée est partie. */
+  mine: { for: string | null; to: { id: string; name: string; paper: number }; changed: boolean }[];
 };
 
 export type Member = {
@@ -34,18 +50,20 @@ export type Group = {
   /** Présent uniquement pour la personne qui gère le groupe et celles qu'elle autorise à inviter. */
   inviteToken?: string;
   members: Member[];
+  /** null : aucun tirage au sort en cours. */
+  draw: Draw | null;
 };
 
 /** Une liste que je gère pour quelqu'un sans compte. */
 export type Child = {
   id: string; name: string; paper: number; birthday: string | null; ideas: number; free: number;
   groups: string[];
+  shareToken: string | null;
   /** Prénoms de ceux qui aimeraient des idées pour sa liste. */
   asks: string[];
 };
 
 export type Home =
-  | { state: 'setup' }
   | { state: 'out' }
   | {
       state: 'in'; me: Me; groups: Group[];
@@ -56,6 +74,7 @@ export type Home =
       /** Identifiants de ceux qui ont ajouté des idées depuis ma demande, tant que je n'ai pas ouvert leur liste. */
       answers: string[];
       children: Child[];
+      followed: Followed[];
       /** Signalements à traiter. Toujours 0 pour qui n'administre pas. */
       reports: number;
     };
@@ -110,6 +129,8 @@ export type PersonList = {
   /** Cette personne (ou celle qui s'occupe de sa liste) administre l'application, et reçoit donc les signalements. */
   isAdmin: boolean;
   managedBy: { id: string; name: string } | null;
+  /** Je ne la vois que par son lien : ni anniversaire, ni groupe commun. */
+  followed: boolean;
 };
 
 export type Gift = Item & {
@@ -126,7 +147,22 @@ export type Gift = Item & {
 };
 
 /** Une invitation vaut pour un groupe, ou pour l'application seule : `id` et `groupName` sont alors null. */
-export type Invite = { id: string | null; groupName: string | null; ownerName: string };
+export type Invite = { id: string; groupName: string; ownerName: string };
+
+/** `open` : les inscriptions sont ouvertes. `contact` : qui est responsable de Bolduc. */
+export type About = { open: boolean; contact: { name: string; email: string } | null };
+
+/** Une liste ouverte par son lien, sans compte. Ne dit rien de ce qui est réservé. */
+export type SharedList = {
+  name: string; paper: number; managedBy: string | null;
+  /** Qui regarde : la personne dont c'est la liste, quelqu'un avec un compte, ou un visiteur. */
+  you: 'owner' | 'account' | 'visitor';
+  /** Le prénom déjà donné par ce visiteur. */
+  guest: string | null;
+  items: Item[];
+};
+/** `gone` : je l'avais réservée, mais elle n'est plus dans la liste. */
+export type SharedState = { id: string; title: string; state: 'taken' | 'mine'; gone: boolean };
 
 export type Blocked = { id: string; name: string; paper: number };
 
@@ -151,8 +187,6 @@ export type Report = {
   item: { title: string; url: string | null; note: string | null; present: boolean; photo: boolean } | null;
 };
 
-export type Account = { id: string; name: string; paper: number; isAdmin: boolean; groups: string[] };
-
 /** Ce que le serveur a pu lire sur la page d'un produit. */
 export type Preview = {
   title: string | null; price: string | null; image: string | null;
@@ -164,4 +198,4 @@ export type Preview = {
 export const MAX_PHOTO_BYTES = 200_000;
 
 export const PAPER_COUNT = 8;
-export const MIN_CODE = 6;
+export const MIN_CODE = 8;

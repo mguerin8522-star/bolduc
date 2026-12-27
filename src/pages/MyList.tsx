@@ -11,6 +11,7 @@ import { Icon, Parcel, Pending, useTitle } from '../ui.tsx';
 import { BirthdayCard, useBirthdayQuestion } from './Birthday.tsx';
 import { EMPTY, type Hint, ItemForm, type Opened, openItem } from './ItemForm.tsx';
 import { Asked, Audience, OwnActions, Received } from './ownItems.tsx';
+import { ShareList } from './ShareList.tsx';
 
 const HINTS: Hint[] = [
   { label: 'Un livre', title: 'Titre et auteur', note: 'Poche, grand format…' },
@@ -56,8 +57,8 @@ export function MyList({ session, adding }: { session: Session; adding: boolean 
       {session.asks.length ? <Asked names={session.asks} />
         : birthday.wanted ? <BirthdayCard me={session.me} onClose={birthday.postpone} />
         : <><InstallCard /><NotificationsCard /></>}
-      {!session.groups.length && (
-        <p className="notice">Pour l'instant, personne ne voit ta liste. <Link to="/listes">Crée un groupe</Link> et invite tes proches.</p>
+      {!session.groups.length && !session.me.shareToken && (
+        <p className="notice">Pour l'instant, personne ne voit ta liste. <Link to="/listes">Crée un groupe</Link> et invite tes proches{wanted?.length ? ', ou envoie ta liste par un lien, en bas de cette page' : ''}.</p>
       )}
       <button type="button" className="primary wide" onClick={() => add()}><Icon name="plus" />Ajouter une idée</button>
       {!items && <Pending error={error} />}
@@ -82,6 +83,7 @@ export function MyList({ session, adding }: { session: Session; adding: boolean 
           </div>
         </section>
       )}
+      {!!wanted?.length && <ShareList token={session.me.shareToken} me={session.me} />}
       <Received items={items?.filter((item) => item.received) ?? []} />
       {draft && <ItemForm draft={draft} hint={hint} groups={session.groups} onClose={close} />}
     </>

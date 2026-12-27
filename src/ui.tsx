@@ -34,10 +34,11 @@ export const Patch = ({ paper, name }: { paper: number; name: string }) => (
 );
 
 /** En-tête d'une liste : un paquet vu de dessus, avec son étiquette. */
-export const Parcel = ({ paper, title, children }: { paper: number; title: string; children?: ReactNode }) => (
+/** `as` : quand ce n'est qu'une image de l'application, et pas le titre de la page. */
+export const Parcel = ({ paper, title, as: Title = 'h1', children }: { paper: number; title: string; as?: 'h1' | 'p'; children?: ReactNode }) => (
   <header className={`parcel paper paper-${paper}`}>
     <div className="tag">
-      <h1>{title}</h1>
+      <Title className="tag-title">{title}</Title>
       {children && <p>{children}</p>}
     </div>
   </header>
@@ -98,7 +99,7 @@ export function Pending({ error }: { error?: ApiFailure }) {
 
 export function useTitle(title: string) {
   useEffect(() => {
-    document.title = title === 'Bolduc' ? title : `${title} · Bolduc`;
+    document.title = title === 'Bolduc' ? 'Bolduc, listes de cadeaux entre proches' : `${title} · Bolduc`;
   }, [title]);
 }
 

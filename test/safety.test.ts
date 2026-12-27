@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { type App, type Device, addItem, idOf, invite, setup, startApp } from './helpers.ts';
+import { type App, CODE, type Device, addItem, idOf, invite, setup, startApp } from './helpers.ts';
 
 /** Marie administre et gère Famille, avec Paul, Julie et Zoé. */
 let app: App;
@@ -85,6 +85,9 @@ test("un signalement arrive à l'administration seulement, avec l'idée telle qu
   await marie.post(`/accounts/reports/${entry.id}/remove-item`);
   assert.equal((await paul.get('/items')).body.some((i: any) => i.id === id), false);
   assert.equal((await marie.get('/accounts/reports')).body[0].item.present, false);
+  assert.equal((await paul.post(`/items/${id}/restore`)).status, 403, "elle ne revient pas en touchant « Annuler »");
+  const letter = await app.mailTo('paul@exemple.fr', (mail) => /retirée de ta liste/.test(mail.subject));
+  assert.match(letter.text, /Contenu choquant.*[\s\S]*contact@exemple\.fr/, 'la décision est expliquée et peut être contestée');
   await marie.post(`/accounts/reports/${entry.id}/close`);
   assert.equal((await marie.home()).reports, 0);
 });
@@ -107,11 +110,11 @@ test('supprimer son compte demande le code et efface tout', async () => {
   assert.equal((await tom.post('/me/delete', { code: 'mauvais' })).status, 400);
   assert.equal((await tom.post('/me/delete')).status, 400);
   assert.equal((await tom.home()).state, 'in');
-  assert.equal((await tom.post('/me/delete', { code: 'sapin24' })).status, 200);
+  assert.equal((await tom.post('/me/delete', { code: CODE })).status, 200);
   assert.equal((await tom.home()).state, 'out');
-  assert.equal((await app.device().post('/login', { name: 'Tom', code: 'sapin24' })).status, 401);
+  assert.equal((await app.device().post('/login', { email: 'tom@exemple.fr', code: CODE })).status, 401);
 
-  const everything = (await Promise.all([marie.get('/home'), marie.get('/accounts/all'), marie.get('/accounts/reports'), lea.get('/home')])).map((r) => r.text).join();
+  const everything = (await Promise.all([marie.get('/home'), marie.get('/accounts/reports'), lea.get('/home')])).map((r) => r.text).join();
   assert.equal(everything.includes('Casquette') || everything.includes(tomId), false);
   assert.equal((await marie.get('/accounts/reports')).body[0].from, null, 'le signalement reste, sans son auteur');
   const { groups, me } = await lea.home();
@@ -119,8 +122,21 @@ test('supprimer son compte demande le code et efface tout', async () => {
 });
 
 test("l'administration ne peut pas disparaître tant que d'autres utilisent l'application", async () => {
-  const refused = await marie.post('/me/delete', { code: 'sapin24' });
+  const refused = await marie.post('/me/delete', { code: CODE });
   assert.equal(refused.status, 400);
   assert.match(refused.body.error, /administres/);
   assert.equal((await marie.home()).state, 'in');
+});
+
+test("l'administration peut fermer un compte signalé, et lui seul", async () => {
+  const [max, eva] = [await invite(app, marie, 'Max'), await invite(app, marie, 'Eva')];
+  const child = (await max.post('/children', { name: 'Mini', groups: [(await max.home()).groups[0].id] })).body.id;
+  await eva.post('/reports', { personId: child, reason: 'contenu' });
+  const report = (await marie.get('/accounts/reports')).body.find((r: any) => r.person.name === 'Mini');
+  assert.equal((await eva.post(`/accounts/reports/${report.id}/remove-account`)).status, 403);
+  assert.equal((await marie.post(`/accounts/reports/inconnu/remove-account`)).status, 404);
+  assert.equal((await marie.post(`/accounts/reports/${report.id}/remove-account`)).status, 200);
+  assert.equal((await max.home()).state, 'out');
+  assert.match((await app.mailTo('max@exemple.fr', (mail) => /compte Bolduc a été supprimé/.test(mail.subject))).text, /après un signalement/);
+  assert.equal((await eva.home()).state, 'in');
 });

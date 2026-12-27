@@ -8,6 +8,7 @@ import { useSorted } from '../sort.tsx';
 import { ConfirmButton, Dialog, Field, Icon, Patch, Pending, Problem, notify, onFormSubmit } from '../ui.tsx';
 import { EMPTY, ItemForm, type Opened, openItem } from './ItemForm.tsx';
 import { Asked, Audience, OwnActions, Received } from './ownItems.tsx';
+import { ShareList } from './ShareList.tsx';
 import { Wish } from './Wish.tsx';
 
 /** Les listes dont je m'occupe, avec les listes de mes groupes. */
@@ -52,7 +53,7 @@ function ChildForm({ child, groups, onClose }: { child?: Child; groups: Session[
   });
   return (
     <Dialog title={child ? `Liste de ${child.name}` : 'Liste pour un enfant'} onClose={onClose}>
-      {!child && <p>Pour un enfant, ou un proche qui n'utilise pas Bolduc. Pas de compte ni de code : c'est toi qui la remplis.</p>}
+      {!child && <p>Pour un enfant, ou un proche qui n'utilise pas Bolduc. Pas de compte à créer : c'est toi qui la remplis.</p>}
       <form onSubmit={submit}>
         <Field label="Prénom" name="name" required maxLength={40} defaultValue={child?.name} autoComplete="off" />
         <BirthdayField value={child?.birthday ?? null} />
@@ -96,7 +97,7 @@ export function ManagedList({ session, person }: { session: Session; person: Per
         <button type="button" className="primary" onClick={() => setDraft({ ...EMPTY, pour: child.id })}><Icon name="plus" />Ajouter une idée</button>
         <button type="button" className="plain" onClick={() => setSettings(true)}>Réglages de la liste</button>
       </div>
-      {!groups.length && <p className="notice">Personne d'autre ne voit cette liste. Choisis un groupe dans ses réglages.</p>}
+      {!groups.length && !child.shareToken && <p className="notice">Personne d'autre ne voit cette liste. Choisis un groupe dans ses réglages.</p>}
       {!person.items.length && <p className="empty">Note ici ce qui ferait plaisir à {child.name}.</p>}
       {!!person.items.length && <p className="hint">Tu vois qui offre quoi, pour éviter les doublons. À toi de garder le secret devant {child.name}.</p>}
       {select}
@@ -111,6 +112,7 @@ export function ManagedList({ session, person }: { session: Session; person: Per
           );
         })}
       </ul>
+      {!!person.items.length && <ShareList token={child.shareToken} me={session.me} child={child} />}
       <Received items={own?.filter((item) => item.received) ?? []} />
       <ConfirmButton label="Supprimer cette liste" title={`Supprimer la liste de ${child.name} ?`} confirm="Supprimer la liste"
         action={async () => { await del(`/children/${child.id}`); navigate('/listes'); await refresh(); notify(`La liste de ${child.name} est supprimée.`); }}>

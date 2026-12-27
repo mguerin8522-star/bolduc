@@ -3,10 +3,11 @@ import type { Item } from '../shared/types.ts';
 import { formatPrice, siteName } from './format.ts';
 import { Dialog, Icon } from './ui.tsx';
 
-export const photoUrl = (item: Pick<Item, 'id' | 'photo'>) => `/api/items/${item.id}/photo?v=${item.photo}`;
+/** `from` : le chemin de la liste, quand elle est ouverte par un lien. */
+export const photoUrl = (item: Pick<Item, 'id' | 'photo'>, from = '') => `/api${from}/items/${item.id}/photo?v=${item.photo}`;
 
 /** En petit à côté de l'idée, en grand quand on la touche. */
-function Photo({ item }: { item: Item }) {
+function Photo({ item, from }: { item: Item; from?: string }) {
   const [open, setOpen] = useState(false);
   const [missing, setMissing] = useState(false);
   // Sans réseau, une photo jamais vue ne s'affichera pas : mieux vaut rien qu'un cadre vide.
@@ -14,11 +15,11 @@ function Photo({ item }: { item: Item }) {
   return (
     <>
       <button type="button" className="photo" aria-label={`Voir la photo : ${item.title}`} onClick={() => setOpen(true)}>
-        <img src={photoUrl(item)} alt="" width="72" height="72" loading="lazy" decoding="async" onError={() => setMissing(true)} />
+        <img src={photoUrl(item, from)} alt="" width="72" height="72" loading="lazy" decoding="async" onError={() => setMissing(true)} />
       </button>
       {open && (
         <Dialog title={item.title} onClose={() => setOpen(false)}>
-          <img className="photo-large" src={photoUrl(item)} alt={`Photo : ${item.title}`} />
+          <img className="photo-large" src={photoUrl(item, from)} alt={`Photo : ${item.title}`} />
         </Dialog>
       )}
     </>
@@ -26,9 +27,9 @@ function Photo({ item }: { item: Item }) {
 }
 
 /** `mine` : le cœur est déjà dans les boutons, inutile de le répéter. */
-export const ItemDetails = ({ item, mine, children }: { item: Item; mine?: boolean; children?: ReactNode }) => (
+export const ItemDetails = ({ item, mine, from, children }: { item: Item; mine?: boolean; from?: string; children?: ReactNode }) => (
   <div className="item-details">
-    {item.photo !== null && <Photo item={item} key={item.photo} />}
+    {item.photo !== null && <Photo item={item} from={from} key={item.photo} />}
     <div className="item-text">
       {item.favorite && !mine && <p className="favorite"><Icon name="heart" />Coup de cœur</p>}
       <h3>{item.title}</h3>

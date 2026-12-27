@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PersonList, ReservableItem } from '../../shared/types.ts';
-import { type Session, post, refresh, useAction, useApi } from '../api.ts';
+import { type Session, del, post, refresh, useAction, useApi } from '../api.ts';
 import { birthdaySoon, formatBirthday, formatDay, plural } from '../format.ts';
-import { Link } from '../router.tsx';
+import { Link, navigate } from '../router.tsx';
 import { useSorted } from '../sort.tsx';
-import { Icon, Parcel, Pending, Problem, notify, useTitle } from '../ui.tsx';
+import { ConfirmButton, Icon, Parcel, Pending, Problem, notify, useTitle } from '../ui.tsx';
 import { ManagedList } from './Children.tsx';
 import { ReportOrBlock } from './Safety.tsx';
 import { Wish } from './Wish.tsx';
@@ -65,10 +65,19 @@ function OtherList({ session, person, answered }: { session: Session; person: Pe
         {shown.map((item) => <Wish key={item.id} item={item} personId={person.id} me={session.me} />)}
       </ul>
       <AskIdeas person={person} />
+      {person.followed && <Unfollow person={person} />}
       <ReportOrBlock person={person} />
     </>
   );
 }
+
+/** Une liste ajoutée par son lien se retire aussi facilement. */
+const Unfollow = ({ person: { id, name } }: { person: PersonList }) => (
+  <ConfirmButton label="Retirer de mes listes" title={`Retirer la liste de ${name} ?`} confirm="Retirer"
+    action={async () => { await del(`/people/${id}/follow`); navigate('/listes'); await refresh(); }}>
+    Ce que tu y as réservé redevient libre. Tu pourras la rouvrir avec son lien.
+  </ConfirmButton>
+);
 
 /** Présent même quand la liste est pleine : demander ne doit pas laisser deviner que tout est réservé. */
 function AskIdeas({ person: { id, name: listName, managedBy, items, askedAt, answered } }: { person: PersonList }) {

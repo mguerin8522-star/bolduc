@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { type App, type Device, addItem, idOf, invite, setup, startApp } from './helpers.ts';
+import { type App, CODE, type Device, addItem, idOf, invite, setup, startApp } from './helpers.ts';
 
 /** Marie gère Famille (avec Paul et Zoé) et Amis (avec Lina). Paul s'occupe de la liste de Léo. */
 let app: App;
@@ -47,10 +47,8 @@ test("personne d'autre ne peut toucher à cette liste, ni se connecter à la pla
   assert.equal((await zoe.get(`/children/${leo}/items`)).status, 404);
   assert.equal((await zoe.patch(`/children/${leo}`, { name: 'x', paper: 0 })).status, 404);
   assert.equal((await zoe.del(`/children/${leo}`)).status, 404);
-  assert.equal((await app.device().post('/login', { name: 'Léo', code: 'sapin24' })).status, 401);
-  assert.equal((await app.device().post('/login', { name: `enfant:${leo}`, code: 'sapin24' })).status, 400);
-  assert.equal((await marie.post(`/accounts/${leo}/reset`)).status, 404);
-  assert.equal((await marie.get('/accounts/all')).text.includes('Léo'), false);
+  assert.equal((await app.device().post('/login', { email: '', code: '' })).status, 400);
+  assert.deepEqual((await marie.get('/accounts/totals')).body, { accounts: 4, groups: 2 });
   assert.equal((await marie.patch(`/groups/${family}/members/${leo}`, { canInvite: true })).status, 404);
 });
 
@@ -97,7 +95,7 @@ test('un groupe ne peut pas revenir à un enfant, et la liste suit son parent', 
   assert.equal((await tom.get(`/people/${nina}`)).status, 200, 'même sans groupe, le parent voit sa liste');
   assert.equal((await tom.get('/gifts')).body.length, 1);
   await tom.patch(`/children/${nina}`, { name: 'Nina', paper: 3, groups: [family] });
-  await tom.post('/me/delete', { code: 'sapin24' });
+  await tom.post('/me/delete', { code: CODE });
   assert.equal((await zoe.home()).groups[0].members.some((m: any) => m.name === 'Nina'), false);
 });
 

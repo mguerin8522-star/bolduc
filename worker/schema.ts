@@ -167,6 +167,59 @@ export const MIGRATIONS = [
   ALTER TABLE asks ADD COLUMN answered_at INTEGER;
   ALTER TABLE asks ADD COLUMN unread INTEGER NOT NULL DEFAULT 0;
   `,
+  // Version publique : comptes par adresse e-mail, listes ouvertes par lien, tirages au sort.
+  `
+  ALTER TABLE people ADD COLUMN email TEXT;
+  CREATE UNIQUE INDEX people_by_email ON people(email) WHERE email IS NOT NULL;
+  -- Quand les conditions d'utilisation ont été acceptées.
+  ALTER TABLE people ADD COLUMN accepted_at INTEGER;
+  -- Dernière visite, à une semaine près, et e-mail envoyé avant d'effacer un compte abandonné.
+  ALTER TABLE people ADD COLUMN seen_at INTEGER;
+  ALTER TABLE people ADD COLUMN warned_at INTEGER;
+  -- Venu par le lien d'une liste, sans compte : un prénom, et ce qu'il y réserve.
+  ALTER TABLE people ADD COLUMN guest INTEGER NOT NULL DEFAULT 0;
+  -- Le lien qui ouvre cette liste sans compte. NULL : aucun.
+  ALTER TABLE people ADD COLUMN share_token TEXT;
+  CREATE UNIQUE INDEX people_by_share ON people(share_token) WHERE share_token IS NOT NULL;
+  CREATE TABLE follows (
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    owner_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (person_id, owner_id)
+  );
+  CREATE INDEX follows_by_owner ON follows(owner_id);
+  -- Ce qui attend le code à 6 chiffres envoyé par e-mail. Une demande sans code (pin_hash vide) n'aboutit jamais.
+  CREATE TABLE confirmations (
+    token_hash TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    email TEXT NOT NULL,
+    person_id TEXT REFERENCES people(id) ON DELETE CASCADE,
+    name TEXT,
+    code_hash TEXT,
+    pin_hash TEXT NOT NULL,
+    tries INTEGER NOT NULL DEFAULT 0,
+    expires_at INTEGER NOT NULL
+  );
+  DROP TABLE code_resets;
+  -- Retirée après un signalement : elle ne peut pas être remise.
+  ALTER TABLE items ADD COLUMN banned INTEGER NOT NULL DEFAULT 0;
+  CREATE TABLE draws (
+    group_id TEXT PRIMARY KEY REFERENCES groups(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    budget_cents INTEGER,
+    created_at INTEGER NOT NULL,
+    -- Quelqu'un est parti et le tirage ne tombe plus juste : il faut le refaire.
+    broken INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE draw_pairs (
+    group_id TEXT NOT NULL REFERENCES draws(group_id) ON DELETE CASCADE,
+    giver_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    receiver_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    -- La personne tirée au départ a quitté le groupe.
+    changed INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (group_id, giver_id)
+  );
+  `,
 ];
 
 export function migrate(storage: DurableObjectStorage) {

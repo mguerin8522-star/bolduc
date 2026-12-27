@@ -4,6 +4,7 @@ import { daysUntil, formatBirthday, formatPrice, inDays, people, plural, siteNam
 import { ItemDetails } from '../ItemDetails.tsx';
 import { Link } from '../router.tsx';
 import { Patch, Pending, Problem, useTitle } from '../ui.tsx';
+import { Draws } from './Draw.tsx';
 
 /** Assez tôt pour s'organiser, sans afficher toute l'année. */
 const AHEAD = 60;
@@ -16,6 +17,7 @@ export function Gifts({ session }: { session: Session }) {
   return (
     <>
       <h1>À offrir</h1>
+      <Draws session={session} />
       <Birthdays session={session} gifts={todo ?? []} />
       {!gifts && <Pending error={error} />}
       {todo?.length === 0 && (

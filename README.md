@@ -1,6 +1,8 @@
-# Bolduc
+# Bolduc, version publique
 
-Nos listes de cadeaux pour Noël et les anniversaires. Chacun remplit la sienne au fil de l'année, les autres y piochent.
+Des listes de cadeaux entre proches, ouvertes à tout le monde. Chacun note ses envies, les autres se répartissent les cadeaux en secret.
+
+> Cette branche (`public`) est **à part** de la version familiale (`main`) : autre nom, autre adresse, autres données. Rien de ce qui se passe ici ne touche le site familial, et `scripts/garde.mjs` empêche de les confondre.
 
 - Une idée : un nom, et si on veut un lien vers le produit, une photo, un prix et des précisions. Quand on colle un lien, le nom, le prix et la photo se remplissent si la boutique le permet.
 - Le **cœur** signale ses coups de cœur. Les listes se trient par coup de cœur, date ou prix.
@@ -12,53 +14,35 @@ Nos listes de cadeaux pour Noël et les anniversaires. Chacun remplit la sienne 
 - Plusieurs groupes possibles (famille, belle-famille, amis). Chacun garde une seule liste, visible dans tous ses groupes ; pour chaque idée, on peut choisir ceux qui la voient.
 - **Liste pour un enfant** (ou un proche sans compte) : un parent la remplit, choisit qui la voit, et sait qui offre quoi.
 - Les **prochains anniversaires** s'affichent dans **À offrir**, avec un rappel 2 semaines puis 3 jours avant pour ceux qui l'acceptent. La date est demandée une fois, sans obligation, puis se change dans **Mon profil**.
-- Pas d'adresse e-mail : on entre par un lien d'invitation, puis avec son prénom et un code personnel.
+- **Lien de ma liste** : l'ouvrir et y réserver ne demande pas de compte, juste un prénom. La personne concernée ne voit rien, même par ce lien si elle est connectée.
+- **Tirage au sort** dans un groupe, avec budget et exclusions. Chacun ne voit que son résultat, y compris la personne qui l'a lancé.
+- Un compte s'ouvre avec une adresse e-mail, confirmée par un code à 6 chiffres. Un mot de passe oublié se change de la même façon, sans l'aide de personne.
 - Fonctionne dans le navigateur, sur ordinateur et sur téléphone. Les listes déjà chargées restent lisibles sans réseau.
 
-## Mettre en ligne (gratuit, une seule fois)
+## Avant d'ouvrir au public
 
-1. Crée un compte sur [cloudflare.com](https://dash.cloudflare.com/sign-up). L'offre gratuite suffit, sans carte bancaire.
-2. Dans **Workers & Pages**, crée une application à partir d'un dépôt GitHub existant, autorise Cloudflare à lire ce dépôt et choisis-le.
-3. Garde le nom `bolduc` et la commande de déploiement proposée, `npx wrangler deploy`. Laisse la commande de build vide. Lance le déploiement.
-4. **Ouvre tout de suite l'adresse affichée** (`https://bolduc.<ton-compte>.workers.dev`) et crée ton compte : la première personne qui arrive administre l'application.
+Tant que les réglages de l'étape 5 sont vides, la page d'accueil s'affiche mais **personne ne peut s'inscrire**. Ne les remplis qu'une fois le reste prêt.
 
-Ensuite, chaque modification envoyée sur la branche principale est mise en ligne automatiquement, sans toucher aux données.
+1. **Un nom de domaine**, ajouté à Cloudflare.
+2. **L'offre payante de Cloudflare** (Workers Paid) : elle permet d'envoyer des e-mails à tout le monde et de protéger les mots de passe comme il faut.
+3. **L'envoi d'e-mails** : dans Cloudflare, active le service d'envoi pour ce domaine.
+4. **Une application à part** : dans **Workers & Pages**, crée une application à partir de ce dépôt, nommée `bolduc-public`, avec `public` comme branche de production. Relie-lui le domaine.
+5. **Les réglages**, dans `wrangler.jsonc` : `CONTACT_NAME` et `CONTACT_EMAIL` (affichés dans les textes légaux) et `MAIL_FROM` (l'adresse qui envoie, par exemple `bonjour@ton-domaine.fr`).
+6. **Le compte qui administre** : ajoute un *secret* `ADMIN_EMAIL` dans Cloudflare avec ton adresse, puis inscris-toi avec elle. Sans lui, c'est `CONTACT_EMAIL`.
+7. **Les textes légaux**, dans `src/pages/Legal.tsx` : les faire relire par un juriste, puis passer `DRAFT` à `false`.
 
-## Faire venir ses proches
+## Signalements
 
-Ouvre ton groupe avec **Gérer**, puis envoie le lien d'invitation. Toute personne qui a ce lien peut entrer : s'il circule trop, **Changer le lien** annule l'ancien.
+Chaque signalement envoie un e-mail à `ADMIN_EMAIL`, et une notification si elle est activée. Il se traite dans **Mon profil → Signalements** : retirer l'idée, supprimer le compte, ou marquer comme traité. La personne concernée reçoit une explication et peut répondre pour contester.
 
-Par défaut, seule la personne qui gère le groupe voit ce lien. Elle peut cocher **Peut inviter** en face d'un membre pour le lui confier ; elle reste la seule à pouvoir le changer.
+La personne qui administre ne voit ni les comptes, ni les groupes, ni les listes : seulement les signalements et deux totaux.
 
-Un **QR code** est proposé à côté de chaque lien, pratique quand on est ensemble.
+## Sécurité
 
-Pour inviter quelqu'un sans l'ajouter à un de tes groupes : Mon profil → **Inviter sur Bolduc, sans groupe**. Il crée ensuite les siens. Ce lien est réservé à la personne qui administre, et n'existe pas tant qu'elle ne l'a pas créé.
-
-Pour retrouver l'application comme les autres sur un téléphone (l'application l'explique aussi à chacun) :
-
-- iPhone, dans Safari : Partager, puis **Sur l'écran d'accueil** ;
-- Android, dans Chrome : menu ⋮, puis **Ajouter à l'écran d'accueil**. On peut alors partager une page de boutique directement vers Bolduc.
-
-## Sécurité et textes légaux
-
-- **Signaler ou bloquer** se trouve en bas de la liste de chaque personne. Les signalements arrivent dans **Mon profil → Signalements** de la personne qui administre.
-- Chacun peut supprimer son compte sur `/suppression`, avec ou sans l'application installée.
-- La lecture d'un lien (`worker/preview.ts`) n'accepte que des sites publics. Amazon, Fnac, Decathlon ou Cultura la refusent souvent : le nom vient alors de l'adresse, et le reste se remplit à la main.
-- `/confidentialite` et `/conditions` sont des **projets**, dans `src/pages/Legal.tsx`. Avant une ouverture au public : renseigner `CONTACT`, faire relire les textes, puis passer `DRAFT` à `false`. Toute nouvelle donnée enregistrée doit y être décrite.
-
-## Notifications
-
-Chacun les accepte une fois par appareil, depuis **Ma liste** ou **Mon profil → Notifications**. Sur iPhone et iPad, il faut d'abord ajouter Bolduc à l'écran d'accueil et l'ouvrir par son icône.
-
-Les rappels d'anniversaire partent chaque matin (`triggers` dans `wrangler.jsonc`). Chacun peut les couper dans **Mon profil → Notifications**.
-
-Elles passent par le service de chaque navigateur (Google, Apple, Mozilla, Microsoft), gratuitement et sans compte à créer. Leur contenu est chiffré.
-
-## Dépannage
-
-**Un proche a oublié son code.** Mon profil → Comptes → **Nouveau code**, et envoie-lui le lien.
-
-**Tu as oublié le tien.** Dans Cloudflare, ouvre l'application `bolduc`, puis ses réglages de variables et secrets. Ajoute un *secret* nommé `CODE_SECOURS`, d'au moins 12 caractères. Connecte-toi avec ton prénom et ce secret comme code, change ton code dans Mon profil en donnant ce même secret comme code actuel, puis supprime le secret.
+- Les essais de connexion se comptent par compte **et** par ligne internet : se tromper à la place de quelqu'un ne l'empêche pas d'entrer chez lui.
+- Rien n'indique à un inconnu si une adresse a déjà un compte.
+- Un compte sans visite pendant 3 ans est effacé, un mois après un e-mail d'avertissement.
+- La lecture d'un lien (`worker/preview.ts`) n'accepte que des sites publics. Amazon, Fnac, Decathlon ou Cultura la refusent souvent : le nom vient alors de l'adresse.
 
 ## Modifier l'application
 
@@ -66,7 +50,7 @@ Il faut Node.js 22.19 ou plus récent.
 
 ```
 npm install
-npm run dev      # http://localhost:8787, avec une base locale
+npm run dev      # http://localhost:8787, avec une base locale (voir plus bas pour s'inscrire)
 npm test         # le serveur, dans le vrai moteur de Cloudflare
 npm run check    # vérification des types
 ```
@@ -79,5 +63,7 @@ npm run check    # vérification des types
 | `test/` | Les tests. `surprise.test.ts` garantit qu'aucune réservation n'est révélée. |
 
 `src/service-worker.js` et `src/copies.ts` gèrent l'usage sans réseau : augmente le numéro dans `copies.ts` si la forme des données change.
+Pour s'inscrire en local, il faut une fausse boîte aux lettres : ajoute `--var MAIL_TEST_URL:http://127.0.0.1:9988/ --var CONTACT_NAME:Essai --var CONTACT_EMAIL:essai@exemple.fr` à `npm run dev --`, et lance un petit serveur sur ce port : il recevra les e-mails au lieu de vraies adresses.
+
 Pour changer la base, ajoute une étape à la fin de `MIGRATIONS` dans `worker/schema.ts`.
 Pour changer le nom, cherche « Bolduc » dans `index.html`, `public/manifest.webmanifest` et `src/`.

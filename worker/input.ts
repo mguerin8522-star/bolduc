@@ -2,7 +2,7 @@ import { MAX_PHOTO_BYTES, MIN_CODE, PAPER_COUNT, REPORT_REASONS } from '../share
 
 /** Erreur dont le message est destiné à être affiché tel quel. */
 export class UserError extends Error {
-  status: 400 | 401 | 403 | 404 | 409 | 429;
+  status: 400 | 401 | 403 | 404 | 409 | 429 | 503;
   constructor(status: UserError['status'], message: string) {
     super(message);
     this.status = status;
@@ -33,12 +33,35 @@ const isSequence = (code: string) => {
   return steps.every((step) => step === steps[0] && Math.abs(step) <= 1);
 };
 
-export function readCode(value: unknown) {
+/** Les mots de passe que tout le monde essaie en premier. */
+const COMMON = /^(motdepasse|password|azertyuiop|qwertyuiop|azerty|qwerty|bolduc|soleil|doudou|loulou|bonjour|jetaime|chouchou|iloveyou)[\d!.]*$/i;
+
+export function readCode(value: unknown, email = '') {
   const code = clean(value);
-  if (code.length < MIN_CODE) throw new UserError(400, `Choisis un code d'au moins ${MIN_CODE} caractères.`);
-  if (code.length > 100) throw new UserError(400, 'Code : 100 caractères maximum.');
-  if (isSequence(code)) throw new UserError(400, 'Ce code est trop facile à deviner. Évite les suites comme 123456.');
+  if (code.length < MIN_CODE) throw new UserError(400, `Choisis un mot de passe d'au moins ${MIN_CODE} caractères.`);
+  if (code.length > 100) throw new UserError(400, 'Mot de passe : 100 caractères maximum.');
+  if (isSequence(code) || COMMON.test(code) || (email && [email, email.split('@')[0]].includes(code.toLowerCase()))) {
+    throw new UserError(400, 'Ce mot de passe est trop facile à deviner. Trois mots au hasard font très bien l\'affaire.');
+  }
   return code;
+}
+
+export function readEmail(value: unknown) {
+  const email = clean(value).toLowerCase();
+  if (email.length > 254 || !/^[^\s@"'<>(),;:\\]+@([a-z0-9\p{L}](-*[a-z0-9\p{L}])*\.)+[a-z\p{L}]{2,}$/u.test(email)) {
+    throw new UserError(400, 'Cette adresse e-mail ne semble pas correcte.');
+  }
+  return email;
+}
+
+/** Un tirage au sort : son nom, un budget facultatif, qui participe, et qui ne doit pas tomber sur qui. */
+export function readDraw(body: Body) {
+  const isText = (value: unknown): value is string => typeof value === 'string';
+  const people = Array.isArray(body.people) ? [...new Set(body.people.filter(isText))] : [];
+  const apart = Array.isArray(body.apart) ? body.apart.filter((pair): pair is [string, string] => Array.isArray(pair) && pair.length === 2 && pair.every(isText)) : [];
+  if (people.length < 3) throw new UserError(400, 'Il faut au moins 3 participants.');
+  if (people.length > 100 || apart.length > 500) throw new UserError(400, '100 participants maximum.');
+  return { name: bounded(oneLine(body.name), 40, 'Donne un nom au tirage, par exemple « Noël ».', 'Nom du tirage'), budgetCents: readPrice(body.budget), people, apart };
 }
 
 export function readItem(body: Body) {

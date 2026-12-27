@@ -3,6 +3,7 @@ import { type Session, del, patch, post, refresh, useAction } from '../api.ts';
 import { people } from '../format.ts';
 import { Link, navigate } from '../router.tsx';
 import { ConfirmButton, Field, Icon, Patch, Problem, ShareLink, notify, onFormSubmit, useTitle } from '../ui.tsx';
+import { DrawSection } from './Draw.tsx';
 
 export function GroupPage({ session, id }: { session: Session; id: string }) {
   const group = session.groups.find((candidate) => candidate.id === id);
@@ -71,6 +72,8 @@ export function GroupPage({ session, id }: { session: Session; id: string }) {
           ))}
         </ul>
       </section>
+
+      <DrawSection group={group} isOwner={isOwner} />
 
       {isOwner && (
         <section>

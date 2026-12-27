@@ -104,7 +104,7 @@ export function Reports() {
     <section>
       <h2>Signalements</h2>
       {!reports && <Pending error={failure} />}
-      {reports?.length === 0 && <p>Rien à traiter.</p>}
+      {reports?.length === 0 && <p>Rien à traiter. Tu seras prévenu par e-mail au prochain signalement.</p>}
       <ul className="items">
         {reports?.map(({ id, from, person, reason, details, at, item }) => (
           <li className="item report" key={id}>
@@ -123,14 +123,17 @@ export function Reports() {
               {item?.present && (
                 <ConfirmButton label="Retirer l'idée" title="Retirer cette idée ?" confirm="Retirer l'idée"
                   action={async () => { await post(`/accounts/reports/${id}/remove-item`); await refresh(); }}>
-                  Elle disparaîtra de la liste de {person.name}, sans que Bolduc lui envoie de message. Pense à l'en informer si besoin.
+                  Elle disparaîtra pour de bon de la liste de {person.name}. Un e-mail expliquera pourquoi, et comment contester.
                 </ConfirmButton>
               )}
+              <ConfirmButton label="Supprimer le compte" title={`Supprimer le compte de ${person.manager ?? person.name} ?`} confirm="Supprimer le compte"
+                action={async () => { await post(`/accounts/reports/${id}/remove-account`); await refresh(); }}>
+                {person.manager ? `${person.manager} tient la liste de ${person.name} : tout son compte sera effacé, avec toutes ses listes.` : 'Sa liste et ses réservations seront effacées pour de bon.'} Un e-mail expliquera pourquoi, et comment contester.
+              </ConfirmButton>
             </div>
           </li>
         ))}
       </ul>
-      {!!reports?.length && <p className="hint">Pour supprimer un compte, passe par la partie Comptes, juste en dessous.</p>}
       <Problem>{error}</Problem>
     </section>
   );

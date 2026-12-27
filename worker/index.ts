@@ -1,11 +1,20 @@
 import { DurableObject } from 'cloudflare:workers';
 import { createApi } from './api.ts';
+import { createMailer } from './mail.ts';
 import { migrate } from './schema.ts';
 
 export type Env = {
   STORE: DurableObjectNamespace<Store>;
-  /** Secret facultatif, à poser le temps de récupérer l'accès administrateur (voir README). */
-  CODE_SECOURS?: string;
+  EMAIL?: Parameters<typeof createMailer>[0];
+  /** L'adresse qui envoie les e-mails, sur un domaine à soi. */
+  MAIL_FROM?: string;
+  /** Qui est responsable de Bolduc : affiché dans les textes légaux. */
+  CONTACT_NAME?: string;
+  CONTACT_EMAIL?: string;
+  /** Le compte ouvert avec cette adresse reçoit les signalements. Sans elle, c'est CONTACT_EMAIL. */
+  ADMIN_EMAIL?: string;
+  /** Pour les essais seulement : les e-mails partent vers cette adresse web au lieu d'une vraie boîte. */
+  MAIL_TEST_URL?: string;
 };
 
 /** Un seul exemplaire pour toute l'application : il contient la base SQLite et sert l'API. */
@@ -15,15 +24,20 @@ export class Store extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     migrate(ctx.storage);
-    this.#api = createApi(ctx.storage, env.CODE_SECOURS);
+    this.#api = createApi(ctx.storage, {
+      admin: env.ADMIN_EMAIL || env.CONTACT_EMAIL,
+      contact: env.CONTACT_NAME && env.CONTACT_EMAIL ? { name: env.CONTACT_NAME, email: env.CONTACT_EMAIL } : null,
+      mail: createMailer(env.EMAIL, env.MAIL_FROM, env.CONTACT_EMAIL, env.MAIL_TEST_URL),
+    });
   }
 
   override fetch(request: Request) {
     return this.#api.app.fetch(request);
   }
 
-  remindBirthdays() {
-    return this.#api.remindBirthdays();
+  async everyMorning() {
+    await this.#api.forgetInactive(Date.now());
+    await this.#api.remindBirthdays();
   }
 }
 
@@ -34,6 +48,6 @@ export default {
   },
   /** Tous les matins, voir « triggers » dans wrangler.jsonc. */
   async scheduled(_event, env) {
-    await env.STORE.get(env.STORE.idFromName('principal')).remindBirthdays();
+    await env.STORE.get(env.STORE.idFromName('principal')).everyMorning();
   },
 } satisfies ExportedHandler<Env>;

@@ -1,13 +1,13 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  // Ce nom devient le début de l'adresse : https://bolduc.<ton-compte>.workers.dev
-  "name": "bolduc",
+  // Version publique, à part de la version familiale (« bolduc ») : son propre nom, donc ses propres données.
+  "name": "bolduc-public",
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "preview_urls": false,
   // Les pages sont construites automatiquement avant chaque déploiement.
-  "build": { "command": "npx vite build", "watch_dir": ["src", "shared", "public"] },
+  "build": { "command": "node scripts/garde.mjs && npx vite build", "watch_dir": ["src", "shared", "public"] },
   "assets": {
     "directory": "./dist",
     "not_found_handling": "single-page-application",
@@ -17,6 +17,10 @@
   "durable_objects": {
     "bindings": [{ "name": "STORE", "class_name": "Store" }]
   },
+  // À remplir avant l'ouverture. Tant qu'il en manque un, personne ne peut s'inscrire (voir README).
+  "vars": { "CONTACT_NAME": "", "CONTACT_EMAIL": "", "MAIL_FROM": "" },
+  // Les e-mails partent par Cloudflare, depuis un domaine enregistré dans son service d'envoi.
+  "send_email": [{ "name": "EMAIL" }],
   // Rappels d'anniversaire : 8 h UTC, soit 9 h ou 10 h à Paris.
   "triggers": { "crons": ["0 8 * * *"] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Store"] }],

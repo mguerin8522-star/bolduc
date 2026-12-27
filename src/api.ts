@@ -100,6 +100,7 @@ function tidyCopies(home: Home) {
 /** Les adresses de toutes les listes que cette personne peut ouvrir, à part la sienne. */
 const listsOf = (home: Session) => [
   ...home.children.flatMap(({ id }) => [`/people/${id}`, `/children/${id}/items`]),
+  ...home.followed.map(({ id }) => `/people/${id}`),
   ...new Set(home.groups.flatMap((group) => group.members)
     .filter((member) => !member.apart && member.id !== home.me.id && member.managedBy?.id !== home.me.id).map((member) => `/people/${member.id}`)),
 ];

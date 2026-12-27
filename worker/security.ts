@@ -13,12 +13,13 @@ export async function hashToken(token: string) {
 }
 
 /**
- * Volontairement bas : l'offre gratuite de Cloudflare peut couper une requête après 10 ms de calcul,
- * et changer de code demande deux hachages. Un code court est surtout protégé par la limite
- * d'essais (voir `throttle` dans api.ts). Le nombre est stocké avec l'empreinte : on peut
- * l'augmenter sans invalider les codes existants.
+ * Le maximum permis par Cloudflare. Demande l'offre payante : la gratuite peut couper une requête après 10 ms de calcul.
+ * Le nombre est stocké avec l'empreinte : on peut le changer sans invalider les mots de passe existants.
  */
-const ITERATIONS = 5_000;
+const ITERATIONS = 100_000;
+
+/** Le code à 6 chiffres envoyé par e-mail. */
+export const createPin = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, '0');
 
 async function derive(code: string, salt: Uint8Array<ArrayBuffer>, iterations: number) {
   const key = await crypto.subtle.importKey('raw', text.encode(code), 'PBKDF2', false, ['deriveBits']);

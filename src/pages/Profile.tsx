@@ -1,15 +1,15 @@
 import { useState } from 'react';
-import type { Account } from '../../shared/types.ts';
 import { MIN_CODE } from '../../shared/types.ts';
-import { type Session, del, forget, patch, post, refresh, useAction, useApi } from '../api.ts';
+import { type Session, forget, patch, post, useAction, useApi } from '../api.ts';
 import { BirthdayField, PaperField, birthdayFrom } from '../fields.tsx';
+import { plural } from '../format.ts';
 import { InstallSection } from '../install.tsx';
 import { LegalLinks } from './Legal.tsx';
 import { BlockedPeople, Reports } from './Safety.tsx';
 import { NotificationsSection, forgetDevice, syncDevice } from '../notifications.tsx';
 import { Link, navigate } from '../router.tsx';
 import {
-  CodeField, ConfirmButton, Dialog, Field, Patch, Pending, Problem, ShareLink, notify, onFormSubmit, useTitle,
+  CodeField, Field, Problem, notify, onFormSubmit, useTitle,
 } from '../ui.tsx';
 
 export function Profile({ session: { me } }: { session: Session }) {
@@ -25,7 +25,7 @@ export function Profile({ session: { me } }: { session: Session }) {
       <h1>Mon profil</h1>
       <form onSubmit={save}>
         <Field label="Prénom" name="name" required maxLength={40} defaultValue={me.name} autoComplete="off"
-          hint="C'est aussi ce que tu tapes pour te connecter." />
+          hint="Celui que tes proches reconnaîtront." />
         <BirthdayField value={me.birthday} />
         <PaperField legend="Ton papier cadeau" hint="Il habille ta liste, et emballe les cadeaux que tu réserves." value={me.paper} />
         <Problem>{error}</Problem>
@@ -34,11 +34,11 @@ export function Profile({ session: { me } }: { session: Session }) {
 
       <InstallSection />
       <NotificationsSection me={me} />
-      <ChangeCode name={me.name} />
+      <ChangeEmail email={me.email} />
+      <ChangeCode email={me.email} />
       <BlockedPeople />
-      {me.isAdmin && <SiteInvite />}
       {me.isAdmin && <Reports />}
-      {me.isAdmin && <Accounts myId={me.id} />}
+      {me.isAdmin && <Totals />}
 
       <section>
         <button type="button" className="plain" onClick={() => void post('/logout').then(async () => { await forgetDevice(); await forget(); navigate('/'); }, (failure: Error) => notify(failure.message))}>Se déconnecter</button>
@@ -49,101 +49,74 @@ export function Profile({ session: { me } }: { session: Session }) {
   );
 }
 
-function ChangeCode({ name }: { name: string }) {
+function ChangeCode({ email }: { email: string }) {
   const { run, busy, error } = useAction();
   const submit = onFormSubmit(async (values, form) => {
     if (await run(() => post('/me/code', values))) {
       form.reset();
-      // Changer de code oublie tous les appareils : celui-ci se réinscrit.
+      // Changer de mot de passe oublie tous les appareils : celui-ci se réinscrit.
       void syncDevice();
-      notify('Ton code est changé. Tes autres appareils sont déconnectés.');
+      notify('Ton mot de passe est changé. Tes autres appareils sont déconnectés.');
     }
   });
   return (
     <section>
-      <h2>Changer mon code</h2>
+      <h2>Mot de passe</h2>
+      <details className="archive">
+      <summary>Changer de mot de passe</summary>
       <form onSubmit={submit}>
-        <input type="text" name="username" autoComplete="username" value={name} readOnly hidden />
-        <CodeField label="Code actuel" name="current" autoComplete="current-password" />
-        <CodeField label="Nouveau code" name="next" autoComplete="new-password" hint={`${MIN_CODE} caractères minimum.`} />
+        <input type="text" name="username" autoComplete="username" value={email} readOnly hidden />
+        <CodeField label="Mot de passe actuel" name="current" autoComplete="current-password" />
+        <CodeField label="Nouveau mot de passe" name="next" autoComplete="new-password" hint={`${MIN_CODE} caractères minimum.`} />
         <Problem>{error}</Problem>
-        <div className="actions"><button className="plain" disabled={busy}>Changer mon code</button></div>
+        <div className="actions"><button className="plain" disabled={busy}>Changer de mot de passe</button></div>
       </form>
+      </details>
     </section>
   );
 }
 
-/** Pour faire venir quelqu'un sans l'ajouter à un groupe. Réservé à la personne qui administre. */
-function SiteInvite() {
-  const { data, error: failure } = useApi<{ token: string | null }>('/accounts/invite');
+function ChangeEmail({ email }: { email: string }) {
   const { run, busy, error } = useAction();
+  const [waiting, setWaiting] = useState<{ id: string; email: string } | null>(null);
+  const ask = onFormSubmit(async (values) => {
+    await run(async () => setWaiting({ id: (await post<{ id: string }>('/me/email', values)).id, email: values.email }));
+  });
+  const confirm = onFormSubmit(async ({ pin }) => {
+    if (!(await run(() => post('/me/email/confirm', { id: waiting!.id, pin })))) return;
+    setWaiting(null);
+    notify('Ton adresse est changée.');
+  });
   return (
     <section>
-      <h2>Inviter sur Bolduc, sans groupe</h2>
-      <p>La personne crée son compte sans rejoindre aucun groupe. Elle ne voit aucune liste, personne ne voit la sienne, et elle peut créer ses propres groupes.</p>
-      {!data && <Pending error={failure} />}
-      {data && !data.token && (
-        <button type="button" className="plain" disabled={busy} onClick={() => void run(() => post('/accounts/invite'))}>Créer le lien</button>
+      <h2>Adresse e-mail</h2>
+      <p>Tu te connectes avec <strong>{email}</strong>. Tes proches ne la voient pas.</p>
+      {waiting ? (
+        <form onSubmit={confirm} key="code">
+          <Field label={`Code envoyé à ${waiting.email}`} name="pin" required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" maxLength={7} title="6 chiffres" placeholder="123 456" className="pin" />
+          <Problem>{error}</Problem>
+          <div className="actions">
+            <button className="primary" disabled={busy}>Confirmer</button>
+            <button type="button" className="plain" onClick={() => setWaiting(null)}>Annuler</button>
+          </div>
+        </form>
+      ) : (
+        <details className="archive">
+          <summary>Changer d'adresse</summary>
+          <form onSubmit={ask}>
+            <Field label="Nouvelle adresse" name="email" type="email" required maxLength={254} autoComplete="off" autoCapitalize="none" spellCheck={false} />
+            <CodeField label="Ton mot de passe" autoComplete="current-password" />
+            <Problem>{error}</Problem>
+            <div className="actions"><button className="plain" disabled={busy}>Recevoir un code</button></div>
+          </form>
+        </details>
       )}
-      {data?.token && (
-        <>
-          <ShareLink url={`${location.origin}/invitation/${data.token}`} message="Rejoins-moi sur Bolduc : note tes idées de cadeaux et partage-les avec tes proches." />
-          <ConfirmButton label="Changer le lien" title="Changer ce lien d'invitation ?" confirm="Changer le lien"
-            action={async () => { await post('/accounts/invite'); await refresh(); }}>
-            L'ancien lien ne marchera plus. Les comptes déjà créés restent.
-          </ConfirmButton>
-        </>
-      )}
-      <Problem>{error}</Problem>
     </section>
   );
 }
 
-/** Visible seulement par la personne qui administre l'application. */
-function Accounts({ myId }: { myId: string }) {
-  const { data: accounts, error } = useApi<Account[]>('/accounts/all');
-  const [link, setLink] = useState<{ name: string; url: string } | null>(null);
-
-  async function reset(account: Account) {
-    try {
-      const { token } = await post<{ token: string }>(`/accounts/${account.id}/reset`);
-      setLink({ name: account.name, url: `${location.origin}/code/${token}` });
-    } catch (failure) {
-      notify((failure as Error).message);
-    }
-  }
-
-  return (
-    <section>
-      <h2>Comptes</h2>
-      <p>Tu administres l'application. Si quelqu'un oublie son code, envoie-lui un lien pour en choisir un nouveau.</p>
-      {!accounts && <Pending error={error} />}
-      <ul className="members">
-        {accounts?.map((account) => (
-          <li className="row" key={account.id}>
-            <Patch paper={account.paper} name={account.name} />
-            <span className="row-text">
-              <strong>{account.name}</strong>
-              <small>{account.groups.join(', ') || 'Aucun groupe'}</small>
-            </span>
-            {account.id !== myId && (
-              <span className="row-actions">
-                <button type="button" className="quiet" onClick={() => reset(account)} aria-label={`Nouveau code pour ${account.name}`}>Nouveau code</button>
-                <ConfirmButton label="Supprimer" title={`Supprimer le compte ${account.name} ?`} confirm="Supprimer le compte"
-                  action={async () => { await del(`/accounts/${account.id}`); await refresh(); }}>
-                  Sa liste et ses réservations seront effacées pour de bon.
-                </ConfirmButton>
-              </span>
-            )}
-          </li>
-        ))}
-      </ul>
-      {link && (
-        <Dialog title={`Nouveau code pour ${link.name}`} onClose={() => setLink(null)}>
-          <p>Envoie ce lien à {link.name}, et à personne d'autre. Il marche une seule fois, pendant 7 jours.</p>
-          <ShareLink url={link.url} message={`${link.name}, choisis ton nouveau code Bolduc ici.`} />
-        </Dialog>
-      )}
-    </section>
-  );
+/** Pour la personne qui administre : des totaux, et jamais les comptes eux-mêmes. */
+function Totals() {
+  const { data } = useApi<{ accounts: number; groups: number }>('/accounts/totals');
+  return <p className="hint">Tu administres Bolduc : {data ? `${plural(data.accounts, 'compte')}, ${plural(data.groups, 'groupe')}` : '…'}. Tu ne vois que les signalements, pas les listes ni les comptes.</p>;
 }

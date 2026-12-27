@@ -3,16 +3,19 @@ import type { Home } from '../shared/types.ts';
 import { type Session, prepare, useApi, useLateSince } from './api.ts';
 import { formatMoment } from './format.ts';
 import { syncDevice } from './notifications.tsx';
+import { Login, Recover, Signup, nextPage } from './pages/Account.tsx';
 import { Discover } from './pages/Discover.tsx';
 import { Gifts } from './pages/Gifts.tsx';
 import { GroupPage } from './pages/GroupPage.tsx';
-import { Deletion, Privacy, Terms } from './pages/Legal.tsx';
+import { Invitation } from './pages/Invitation.tsx';
+import { Landing } from './pages/Landing.tsx';
+import { Deletion, LegalNotice, Privacy, Terms } from './pages/Legal.tsx';
 import { Lists } from './pages/Lists.tsx';
 import { MyList } from './pages/MyList.tsx';
 import { PersonPage } from './pages/PersonPage.tsx';
 import { Profile } from './pages/Profile.tsx';
-import { Invitation, Login, NewCode, Setup } from './pages/Welcome.tsx';
-import { Link, usePath } from './router.tsx';
+import { SharedPage } from './pages/SharedPage.tsx';
+import { Link, navigate, usePath } from './router.tsx';
 import { Icon, type IconName, Patch, Pending, Toaster } from './ui.tsx';
 
 export function App() {
@@ -29,14 +32,19 @@ export function App() {
   // Lisibles par tout le monde, avec ou sans compte.
   if (page === 'confidentialite') return <Privacy />;
   if (page === 'conditions') return <Terms />;
+  if (page === 'mentions-legales') return <LegalNotice />;
+  if (page === 'liste' && id) return <SharedPage token={id} />;
   if (page === 'suppression') return <Deletion home={home} />;
   if (page === 'decouvrir') return <Discover home={home} />;
   if (!home) return <main className="lonely"><Pending error={error} /></main>;
 
-  if (page === 'code' && id) return <NewCode token={id} />;
-  if (page === 'invitation' && id && home.state !== 'setup') return <Invitation token={id} home={home} />;
-  if (home.state === 'setup') return <Setup />;
-  if (home.state === 'out') return <Login />;
+  if (page === 'invitation' && id) return <Invitation token={id} home={home} />;
+  if (home.state === 'out') {
+    if (page === 'inscription') return <Signup />;
+    if (page === 'mot-de-passe') return <Recover />;
+    return page === '' ? <Landing /> : <Login />;
+  }
+  if (['connexion', 'inscription', 'mot-de-passe'].includes(page)) return <Redirect to={nextPage()} />;
 
   return (
     <div className="shell">
@@ -49,6 +57,12 @@ export function App() {
       <Toaster />
     </div>
   );
+}
+
+/** Déjà connecté : ces écrans n'ont plus d'objet. */
+function Redirect({ to }: { to: string }) {
+  useEffect(() => navigate(to, { replace: true }), [to]);
+  return null;
 }
 
 function Offline() {

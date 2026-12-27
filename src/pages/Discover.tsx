@@ -3,9 +3,9 @@ import type { Home } from '../../shared/types.ts';
 import { navigate } from '../router.tsx';
 import { Icon, Patch } from '../ui.tsx';
 import { BIRTHDAY_QUESTION, BIRTHDAY_REASON, BirthdayForm, useBirthdayQuestion } from './Birthday.tsx';
-import { Cover } from './Welcome.tsx';
+import { Cover } from './Cover.tsx';
 
-const Example = ({ title, detail, children }: { title: string; detail?: string; children?: ReactNode }) => (
+export const Example = ({ title, detail, children }: { title: string; detail?: string; children?: ReactNode }) => (
   <div className="example">
     <div className="item-text"><strong>{title}</strong>{detail && <small>{detail}</small>}</div>
     {children}
@@ -13,7 +13,7 @@ const Example = ({ title, detail, children }: { title: string; detail?: string; 
 );
 
 /** Des images de l'application faites avec ses propres pièces : elles suivent son apparence. */
-const STEPS: { title: string; text: string; paper: number; picture: ReactNode }[] = [
+export const STEPS: { title: string; text: string; paper: number; picture: ReactNode }[] = [
   {
     title: "Note tes idées toute l'année",
     text: "Colle le lien d'un produit : son nom, son prix et sa photo se remplissent souvent tout seuls. Le cœur signale ce qui te ferait le plus plaisir.",

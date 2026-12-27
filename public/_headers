@@ -2,4 +2,10 @@
   Content-Security-Policy: default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
   Referrer-Policy: same-origin
   X-Content-Type-Options: nosniff
-  X-Robots-Tag: noindex
+
+# La page d'accueil peut être trouvée ; les listes et les invitations, jamais.
+/liste/*
+  X-Robots-Tag: noindex, nofollow
+
+/invitation/*
+  X-Robots-Tag: noindex, nofollow

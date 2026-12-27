@@ -1,16 +1,19 @@
 import { type Context, Hono } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type {
-  Account, Blocked, Child, Gift, Group, Home, Invite, Item, ItemText, Member, MyItem, PersonList, Report, ReportReason, ReservableItem, Reservation,
+  About, Blocked, Child, Draw, Followed, Gift, Group, Home, Invite, Item, ItemText, Member, MyItem, PersonList, Report, ReportReason, ReservableItem, Reservation,
+  SharedList, SharedState,
 } from '../shared/types.ts';
-import { PAPER_COUNT } from '../shared/types.ts';
+import { PAPER_COUNT, REPORT_REASONS } from '../shared/types.ts';
+import { drawNames } from './draw.ts';
+import type { SendMail } from './mail.ts';
 import { preview } from './preview.ts';
 import {
-  type Body, UserError, nameKey, readAudience, readBirthday, readCode, readEndpoint, readGroupName, readItem, readName, readPaper, readPhoto,
+  type Body, UserError, nameKey, readAudience, readBirthday, readCode, readDraw, readEmail, readEndpoint, readGroupName, readItem, readName, readPaper, readPhoto,
   readPushDevice, readReport,
 } from './input.ts';
 import { type PushDevice, type PushKeys, type PushMessage, createPushKeys, sendPush } from './push.ts';
-import { DECOY_HASH, hashCode, hashToken, randomToken, verifyCode } from './security.ts';
+import { DECOY_HASH, createPin, hashCode, hashToken, randomToken, verifyCode } from './security.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
 const COOKIE = 'bolduc_session';
@@ -18,27 +21,33 @@ const COOKIE = 'bolduc_session';
 const ASK_EVERY = 7 * DAY;
 const MAX_DEVICES = 8;
 const MAX_CHILDREN = 12;
+/** Un compte abandonné n'est pas gardé pour toujours : 3 ans sans visite, avec un e-mail un mois avant. */
+const INACTIVE_DAYS = 3 * 365;
+const WARNING_DAYS = 30;
+/** Le temps d'aller lire son e-mail. */
+const PIN_MINUTES = 30;
+const PIN_TRIES = 5;
 /** Durée maximale acceptée par les navigateurs pour un cookie. */
 const SESSION_DAYS = 400;
 
 type PersonRow = {
   id: string; name: string; code_hash: string; paper: number; birthday: string | null; is_admin: number;
-  managed_by: string | null; reminders: number;
+  managed_by: string | null; reminders: number; email: string | null; guest: number; share_token: string | null;
 };
 type ItemRow = {
   id: string; title: string; url: string | null; price_cents: number | null; note: string | null; favorite: number; photo: number | null;
 };
 type GroupRow = { id: string; name: string; owner_id: string; invite_token: string };
 type GiverRow = {
-  item_id: string; person_id: string; name: string; paper: number; shared: number; given_at: number | null;
+  item_id: string; person_id: string; name: string; paper: number; guest: number; owner_id: string; shared: number; given_at: number | null;
 };
 type Seen = ItemText & { removed: number; received: number };
 type AppEnv = { Variables: { me: PersonRow } };
 type Ctx = Context<AppEnv>;
 
-const PERSON = 'id, name, code_hash, paper, birthday, is_admin, managed_by, reminders';
+const PERSON = 'id, name, code_hash, paper, birthday, is_admin, managed_by, reminders, email, guest, share_token';
 const ITEM = 'i.id, i.title, i.url, i.price_cents, i.note, i.favorite, (SELECT ph.added_at FROM photos ph WHERE ph.item_id = i.id) AS photo';
-const GIVER = 'r.item_id, r.person_id, g.name, g.paper, r.shared, r.given_at';
+const GIVER = 'r.item_id, r.person_id, g.name, g.paper, g.guest, (SELECT io.person_id FROM items io WHERE io.id = r.item_id) AS owner_id, r.shared, r.given_at';
 /** L'état d'une idée, gardé avec la réservation pour repérer ce qui change ensuite. */
 const SNAPSHOT = `json_object(
   'title', i.title, 'url', i.url, 'priceCents', i.price_cents, 'note', i.note,
@@ -52,13 +61,19 @@ const notApart = (a: string, b: string) => `NOT EXISTS (
     OR (bl.blocker_id = COALESCE(pb.managed_by, pb.id) AND bl.blocked_id = COALESCE(pa.managed_by, pa.id))
 )`;
 
-/** Condition SQL : l'idée « i » est visible par cette personne, dans un groupe commun ou parce qu'elle gère cette liste. */
-const visibleTo = (viewer: string) => `((EXISTS (
+/** Condition SQL : cette personne suit la liste de l'autre par son lien, toujours ouvert. */
+const followsBy = (viewer: string, owner: string) => `EXISTS (
+  SELECT 1 FROM follows fo JOIN people so ON so.id = fo.owner_id
+  WHERE fo.person_id = ${viewer} AND fo.owner_id = ${owner} AND so.share_token IS NOT NULL
+)`;
+
+/** Condition SQL : l'idée « i » est visible par cette personne, dans un groupe commun, par le lien de la liste, ou parce qu'elle s'en occupe. */
+const visibleTo = (viewer: string) => `(((i.everywhere = 1 AND ${followsBy(viewer, 'i.person_id')} OR EXISTS (
   SELECT 1 FROM memberships vx JOIN memberships vy ON vy.group_id = vx.group_id
   WHERE vx.person_id = ${viewer} AND vy.person_id = i.person_id AND (
     i.everywhere = 1 OR EXISTS (SELECT 1 FROM item_groups ig WHERE ig.item_id = i.id AND ig.group_id = vx.group_id)
   )
-) AND ${notApart(viewer, 'i.person_id')}) OR EXISTS (
+)) AND ${notApart(viewer, 'i.person_id')}) OR EXISTS (
   SELECT 1 FROM people vc WHERE vc.id = i.person_id AND vc.managed_by = ${viewer}
 ))`;
 
@@ -66,8 +81,17 @@ const toItem = (row: ItemRow): Item => ({
   id: row.id, title: row.title, url: row.url, priceCents: row.price_cents, note: row.note, favorite: !!row.favorite, photo: row.photo,
 });
 
-/** `web` : l'accès à internet, remplacé dans les tests. */
-export function createApi(storage: DurableObjectStorage, rescueCode?: string, web: typeof fetch = (...args) => fetch(...args)) {
+export type Options = {
+  /** L'adresse du compte qui administre. */
+  admin?: string;
+  /** Qui est responsable de Bolduc. Sans contact ou sans envoi d'e-mails, les inscriptions sont fermées. */
+  contact?: { name: string; email: string } | null;
+  mail?: SendMail;
+  /** L'accès à internet, remplacé dans les tests. */
+  web?: typeof fetch;
+};
+
+export function createApi(storage: DurableObjectStorage, { admin, contact = null, mail, web = (...args) => fetch(...args) }: Options = {}) {
   const run = (query: string, ...values: SqlStorageValue[]) => storage.sql.exec(query, ...values).rowsWritten;
   const all = <T extends Record<string, SqlStorageValue>>(query: string, ...values: SqlStorageValue[]) =>
     storage.sql.exec<T>(query, ...values).toArray();
@@ -86,46 +110,64 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
     !!one('SELECT 1 AS ok FROM people WHERE id = ? AND managed_by = ?', personId, managerId);
   /** La première voit la liste de la seconde : elle la gère, ou elles ont un groupe commun et aucun blocage. */
   const shareGroup = (a: string, b: string) => manages(a, b) || sameGroup(a, b) && !!one(`SELECT 1 AS ok WHERE ${notApart('?1', '?2')}`, a, b);
+  /** De même, ou parce qu'elle l'a ajoutée par son lien. Dans ce cas, elle n'en voit que les idées : ni anniversaire, ni groupes. */
+  const canSee = (viewer: string, owner: string) =>
+    shareGroup(viewer, owner) || !!one(`SELECT 1 AS ok WHERE ${followsBy('?1', '?2')} AND ${notApart('?1', '?2')}`, viewer, owner);
 
   /** Efface ce qui n'a plus lieu d'être gardé. Lancé à chaque réveil du serveur. */
   function cleanUp() {
     const now = Date.now();
     run('DELETE FROM items WHERE removed_at < ? AND id NOT IN (SELECT item_id FROM reservations)', now - 30 * DAY);
     run('DELETE FROM reports WHERE closed_at < ?', now - 180 * DAY);
-    run('DELETE FROM code_resets WHERE expires_at < ?', now);
+    run('DELETE FROM confirmations WHERE expires_at < ?', now);
     run('DELETE FROM attempts WHERE resets_at < ?', now);
     run('DELETE FROM sessions WHERE renewed_at < ?', now - SESSION_DAYS * DAY);
+    // Un visiteur sans compte n'a de raison d'être que par ce qu'il réserve.
+    run('DELETE FROM people WHERE guest = 1 AND created_at < ? AND id NOT IN (SELECT person_id FROM reservations)', now - DAY);
   }
   cleanUp();
+  // Le compte qui administre suit l'adresse réglée, même si elle change.
+  const adminEmail = admin?.trim().toLowerCase() || null;
+  run('UPDATE people SET is_admin = CASE WHEN email = ? THEN 1 ELSE 0 END', adminEmail);
 
   /** Compte l'essai avant de vérifier le code, pour que des essais simultanés soient tous comptés. */
-  function throttle(key: string, max: number) {
+  function throttle(key: string, max: number, { minutes = 15, message = "Trop d'essais. Attends un quart d'heure avant de recommencer." } = {}) {
     const now = Date.now();
     run('DELETE FROM attempts WHERE resets_at < ?', now);
     const row = one<{ hits: number }>('SELECT hits FROM attempts WHERE key = ?', key);
     if (row && row.hits >= max) {
-      throw new UserError(429, "Trop d'essais. Attends un quart d'heure avant de recommencer.");
+      throw new UserError(429, message);
     }
     run(
       `INSERT INTO attempts (key, hits, resets_at) VALUES (?, 1, ?)
-       ON CONFLICT(key) DO UPDATE SET hits = hits + 1`, key, now + 15 * 60 * 1000,
+       ON CONFLICT(key) DO UPDATE SET hits = hits + 1`, key, now + minutes * 60 * 1000,
     );
   }
-  const throttleIp = (c: Ctx) => throttle(`ip:${c.req.header('cf-connecting-ip') ?? 'local'}`, 40);
+  /** En IPv6, une même ligne dispose de milliards d'adresses : on compte par ligne. */
+  const addressOf = (c: Ctx) => {
+    const ip = c.req.header('cf-connecting-ip') ?? 'local';
+    return ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip;
+  };
+  /** L'adresse de Bolduc, à écrire dans un e-mail. Toujours sécurisée, sauf sur la machine de développement. */
+  const siteOf = (c: Ctx) => {
+    const { origin, hostname } = new URL(c.req.url);
+    return hostname === 'localhost' ? origin : origin.replace('http:', 'https:');
+  };
+  const throttleIp = (c: Ctx, what = 'ip', max = 40) => throttle(`${what}:${addressOf(c)}`, max);
 
-  async function matchesCode(person: PersonRow | undefined, code: string) {
-    const ok = await verifyCode(code, person?.code_hash ?? DECOY_HASH);
-    if (!person) return false;
-    return ok || (!!person.is_admin && !!rescueCode && rescueCode.length >= 12 && code === rescueCode);
-  }
+  const matchesCode = async (person: PersonRow | undefined, code: unknown) =>
+    (await verifyCode(typeof code === 'string' ? code.normalize('NFC').trim().slice(0, 100) : '', person?.code_hash ?? DECOY_HASH)) && !!person;
 
   async function openSession(c: Ctx, personId: string) {
     const token = randomToken();
     const tokenHash = await hashToken(token);
     run('DELETE FROM sessions WHERE renewed_at < ?', Date.now() - SESSION_DAYS * DAY);
     run('INSERT INTO sessions (token_hash, person_id, renewed_at) VALUES (?, ?, ?)', tokenHash, personId, Date.now());
+    stillHere(personId);
     writeCookie(c, token);
   }
+
+  const stillHere = (personId: string) => run('UPDATE people SET seen_at = ?, warned_at = NULL WHERE id = ?', Date.now(), personId);
 
   const writeCookie = (c: Ctx, token: string) =>
     setCookie(c, COOKIE, token, {
@@ -144,16 +186,14 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
     if (!session) return undefined;
     if (session.renewed_at < Date.now() - 7 * DAY) {
       run('UPDATE sessions SET renewed_at = ? WHERE token_hash = ?', Date.now(), tokenHash);
+      stillHere(session.person_id);
       writeCookie(c, token);
     }
     return one<PersonRow>(`SELECT ${PERSON} FROM people WHERE id = ?`, session.person_id);
   }
 
-  function assertNameFree(name: string, exceptId = '') {
-    if (one('SELECT 1 AS ok FROM people WHERE name_key = ? AND id <> ?', nameKey(name), exceptId)) {
-      throw new UserError(409, `« ${name} » est déjà pris. Ajoute une initiale, par exemple « ${name} B. ».`);
-    }
-  }
+  /** Pour ranger par ordre alphabétique. Plusieurs personnes peuvent porter le même prénom. */
+  const sortKey = (name: string, id: string) => `${nameKey(name)} ${id}`;
 
   /** Le papier le moins utilisé, pour que chacun ait le sien tant qu'il en reste. */
   function leastUsedPaper() {
@@ -161,15 +201,36 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
     return Array.from({ length: PAPER_COUNT }, (_, i) => i).sort((a, b) => (used.get(a) ?? 0) - (used.get(b) ?? 0))[0];
   }
 
-  function createPerson(name: string, codeHash: string, isAdmin: boolean) {
-    assertNameFree(name);
+  /** Quelqu'un qui réserve par le lien d'une liste, sans compte. */
+  function createGuest(name: string) {
     const id = crypto.randomUUID();
-    const paper = leastUsedPaper();
     run(
-      'INSERT INTO people (id, name, name_key, code_hash, paper, is_admin, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      id, name, nameKey(name), codeHash, paper, isAdmin ? 1 : 0, Date.now(),
+      'INSERT INTO people (id, name, name_key, code_hash, paper, guest, created_at) VALUES (?, ?, ?, ?, ?, 1, ?)',
+      id, name, sortKey(name, id), '', leastUsedPaper(), Date.now(),
     );
     return id;
+  }
+
+  /** Ouvre le compte, en gardant ce que la personne avait déjà réservé sans compte sur cet appareil. */
+  function createAccount({ name, email, codeHash, guestId }: { name: string; email: string; codeHash: string; guestId?: string }) {
+    const id = guestId ?? createGuest(name);
+    run(
+      'UPDATE people SET name = ?, name_key = ?, code_hash = ?, email = ?, guest = 0, is_admin = ?, accepted_at = ? WHERE id = ?',
+      name, sortKey(name, id), codeHash, email, email === adminEmail ? 1 : 0, Date.now(), id,
+    );
+    return id;
+  }
+
+  /** Un visiteur se connecte à son compte : ce qu'il avait réservé le suit. */
+  function adoptGuest(guestId: string, personId: string) {
+    storage.transactionSync(() => {
+      run('INSERT OR IGNORE INTO follows (person_id, owner_id, created_at) SELECT ?1, owner_id, created_at FROM follows WHERE person_id = ?2 AND owner_id <> ?1', personId, guestId);
+      run(
+        `UPDATE OR IGNORE reservations SET person_id = ?1 WHERE person_id = ?2
+           AND item_id NOT IN (SELECT id FROM items WHERE person_id = ?1)`, personId, guestId,
+      );
+      run('DELETE FROM people WHERE id = ? AND guest = 1', guestId);
+    });
   }
 
   function createGroup(name: string, ownerId: string) {
@@ -185,6 +246,19 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
   const joinGroup = (groupId: string, personId: string) =>
     run('INSERT OR IGNORE INTO memberships (group_id, person_id, joined_at) VALUES (?, ?, ?)', groupId, personId, Date.now());
 
+  /** Quelqu'un quitte le tirage : la personne qui devait lui offrir un cadeau reprend celle qu'il avait tirée. */
+  function leaveDraw(groupId: string, personId: string) {
+    const giver = one<{ giver_id: string }>('SELECT giver_id FROM draw_pairs WHERE group_id = ? AND receiver_id = ?', groupId, personId)?.giver_id;
+    const receiver = one<{ receiver_id: string }>('SELECT receiver_id FROM draw_pairs WHERE group_id = ? AND giver_id = ?', groupId, personId)?.receiver_id;
+    if (!giver || !receiver) return;
+    run('DELETE FROM draw_pairs WHERE group_id = ?1 AND (giver_id = ?2 OR receiver_id = ?2)', groupId, personId);
+    if (giver !== receiver && !isApart(giver, receiver)) {
+      run('INSERT INTO draw_pairs (group_id, giver_id, receiver_id, changed) VALUES (?, ?, ?, 1)', groupId, giver, receiver);
+    } else run('UPDATE draws SET broken = 1 WHERE group_id = ?', groupId);
+  }
+
+  const isApart = (a: string, b: string) => !one(`SELECT 1 AS ok WHERE ${notApart('?1', '?2')}`, a, b);
+
   function leaveGroup(group: GroupRow, personId: string) {
     // Les listes dont cette personne s'occupe partent avec elle.
     for (const child of all<{ id: string }>(
@@ -194,6 +268,7 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
       `SELECT r.item_id, r.person_id FROM reservations r JOIN items i ON i.id = r.item_id
        WHERE r.given_at IS NULL AND (r.person_id = ?1 OR i.person_id = ?1) AND ${visibleTo('r.person_id')}`, personId,
     );
+    leaveDraw(group.id, personId);
     run('DELETE FROM memberships WHERE group_id = ? AND person_id = ?', group.id, personId);
     if (group.owner_id === personId) {
       const heir = one<{ person_id: string }>(
@@ -214,7 +289,7 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
            WHERE i.id = reservations.item_id AND giver.person_id = reservations.person_id
          ) AND NOT EXISTS (
            SELECT 1 FROM items i JOIN people p ON p.id = i.person_id
-           WHERE i.id = reservations.item_id AND p.managed_by = reservations.person_id
+           WHERE i.id = reservations.item_id AND (p.managed_by = reservations.person_id OR ${followsBy('reservations.person_id', 'p.id')})
          )`, personId, personId,
     );
     // De même pour une idée que seul ce groupe rendait visible.
@@ -241,13 +316,8 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
     });
   }
 
-  /** Le lien d'invitation sans groupe. Il n'existe pas tant qu'on ne l'a pas créé. */
-  const siteInvite = () => one<{ value: string }>("SELECT value FROM settings WHERE key = 'invite'")?.value ?? null;
-
-  /** Le groupe où mène un lien, ou null pour le lien sans groupe. */
   const groupByInvite = (token: string) => {
     const group = one<GroupRow>('SELECT id, name, owner_id, invite_token FROM groups WHERE invite_token = ?', token);
-    if (!group && token === siteInvite()) return null;
     if (!group) throw new UserError(404, "Ce lien d'invitation n'est plus valable. Demande-en un nouveau.");
     return group;
   };
@@ -256,15 +326,6 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
     const group = one<GroupRow>('SELECT id, name, owner_id, invite_token FROM groups WHERE id = ?', groupId);
     if (!group || group.owner_id !== personId) throw new UserError(403, 'Seule la personne qui gère le groupe peut faire ça.');
     return group;
-  };
-
-  const resetByToken = async (token: string) => {
-    const row = one<{ token_hash: string; person_id: string; name: string }>(
-      `SELECT r.token_hash, r.person_id, p.name FROM code_resets r JOIN people p ON p.id = r.person_id
-       WHERE r.token_hash = ? AND r.expires_at > ?`, await hashToken(token), Date.now(),
-    );
-    if (!row) throw new UserError(404, "Ce lien n'est plus valable. Demande-en un nouveau.");
-    return row;
   };
 
   /** L'idée d'une autre personne, si on a le droit de la voir. */
@@ -281,7 +342,9 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
   /** Les réservations de chaque idée, vues par quelqu'un : un prénom n'apparaît que si on partage un groupe. */
   function seenBy(viewerId: string, rows: GiverRow[]) {
     const known = new Map<string, boolean>([[viewerId, true]]);
-    const knows = (id: string) => {
+    const knows = (giver: GiverRow) => {
+      // Un visiteur sans compte a donné son prénom pour les proches de la personne dont c'est la liste.
+      const id = giver.guest ? giver.owner_id : giver.person_id;
       if (!known.has(id)) known.set(id, shareGroup(viewerId, id));
       return known.get(id)!;
     };
@@ -289,7 +352,7 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
     for (const row of rows) byItem.set(row.item_id, [...(byItem.get(row.item_id) ?? []), row]);
     return new Map([...byItem].map(([itemId, givers]): [string, Reservation] => {
       const others = givers.filter((giver) => giver.person_id !== viewerId);
-      const visible = others.filter((giver) => knows(giver.person_id));
+      const visible = others.filter(knows);
       const mine = givers.find((giver) => giver.person_id === viewerId);
       const first = mine ?? visible[0];
       return [itemId, {
@@ -311,7 +374,7 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
     }>(
       `SELECT ${ITEM}, i.removed_at, i.received_at, r.seen, ${visibleTo('?1')} AS visible, p.id AS person_id, p.name AS person_name, p.paper AS person_paper
        FROM reservations r JOIN items i ON i.id = r.item_id JOIN people p ON p.id = i.person_id
-       WHERE r.person_id = ?1 AND (p.managed_by = ?1 OR EXISTS (
+       WHERE r.person_id = ?1 AND (p.managed_by = ?1 OR ${followsBy('?1', 'p.id')} OR EXISTS (
          SELECT 1 FROM memberships x JOIN memberships y ON y.group_id = x.group_id
          WHERE x.person_id = ?1 AND y.person_id = i.person_id
        )) AND ${notApart('?1', 'i.person_id')} ORDER BY p.name_key, r.created_at`, personId,
@@ -345,7 +408,7 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
     all<{ id: string; name: string }>(
       `SELECT p.id, p.name FROM asks a JOIN people p ON p.id = a.from_id
        WHERE a.to_id = ? AND a.closed_at IS NULL AND a.asked_at > ? ORDER BY a.asked_at`, personId, Date.now() - 30 * DAY,
-    ).filter((from) => shareGroup(from.id, personId)).map((from) => from.name);
+    ).filter((from) => canSee(from.id, personId)).map((from) => from.name);
 
   /** Condition SQL : la demande « a » a reçu une idée que la personne qui a demandé peut encore voir. */
   const ANSWERED = `a.answered_at IS NOT NULL AND EXISTS (
@@ -356,7 +419,7 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
   /** Les listes où des idées sont arrivées depuis ma demande, et que je n'ai pas encore ouvertes. */
   const answersFor = (personId: string) =>
     all<{ to_id: string }>(`SELECT a.to_id FROM asks a WHERE a.from_id = ? AND a.unread = 1 AND ${ANSWERED}`, personId)
-      .map((row) => row.to_id).filter((id) => shareGroup(personId, id));
+      .map((row) => row.to_id).filter((id) => canSee(personId, id));
 
   /** Une idée vient d'arriver dans cette liste : renvoie ceux qui l'attendaient et peuvent la voir. Une seule fois par demande. */
   function answerAsks(ownerId: string, itemId: string) {
@@ -429,44 +492,39 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
 
   app.get('/home', async (c) => {
     const me = await currentPerson(c);
-    if (me) {
-      const alerts = giftsOf(me.id).filter((gift) => gift.unseen).length;
-      return c.json<Home>({
-        state: 'in', me: toMe(me), groups: groupsOf(me.id), alerts, asks: asksFor(me.id), answers: answersFor(me.id), children: childrenOf(me.id),
-        reports: me.is_admin ? openReports() : 0,
-      });
-    }
-    const started = one('SELECT 1 AS ok FROM people LIMIT 1');
-    return c.json<Home>({ state: started ? 'out' : 'setup' });
+    // Un visiteur venu par le lien d'une liste n'a pas de compte : pour le reste de l'application, il n'est pas connecté.
+    if (!me || me.guest) return c.json<Home>({ state: 'out' });
+    const alerts = giftsOf(me.id).filter((gift) => gift.unseen).length;
+    return c.json<Home>({
+      state: 'in', me: toMe(me), groups: groupsOf(me.id), alerts, asks: asksFor(me.id), answers: answersFor(me.id), children: childrenOf(me.id),
+      followed: followedBy(me.id), reports: me.is_admin ? openReports() : 0,
+    });
   });
 
-  app.post('/setup', async (c) => {
-    const body = await readBody(c);
-    const name = readName(body.name);
-    const groupName = readGroupName(body.groupName);
-    const codeHash = await hashCode(readCode(body.code));
-    const id = storage.transactionSync(() => {
-      if (one('SELECT 1 AS ok FROM people LIMIT 1')) throw new UserError(409, "L'application est déjà configurée.");
-      const personId = createPerson(name, codeHash, true);
-      createGroup(groupName, personId);
-      return personId;
-    });
-    await openSession(c, id);
-    return c.json({ ok: true });
-  });
+  app.get('/about', (c) => c.json<About>({ open: !!contact && !!mail, contact }));
 
   app.post('/login', async (c) => {
     const body = await readBody(c);
-    const key = nameKey(readName(body.name));
-    const code = typeof body.code === 'string' ? body.code.normalize('NFC').trim().slice(0, 100) : '';
+    const email = readEmail(body.email);
     throttleIp(c);
-    throttle(`nom:${key}`, 8);
-    const person = one<PersonRow>(`SELECT ${PERSON} FROM people WHERE name_key = ? AND managed_by IS NULL`, key);
-    if (!(await matchesCode(person, code)) || !person) throw new UserError(401, 'Prénom ou code incorrect.');
-    run('DELETE FROM attempts WHERE key = ?', `nom:${key}`);
-    await openSession(c, person.id);
+    // Par adresse et par ligne : se tromper à la place de quelqu'un ne l'empêche pas d'entrer chez lui.
+    const key = `connexion:${email}:${addressOf(c)}`;
+    throttle(key, 8, { message: "Trop d'essais. Attends un quart d'heure, ou choisis « Mot de passe oublié »." });
+    // Contre un essai mené depuis beaucoup de lignes à la fois. Le mot de passe oublié reste alors possible.
+    throttle(`compte:${email}`, 100, { message: 'Trop d\'essais sur ce compte. Choisis « Mot de passe oublié » pour entrer tout de suite.' });
+    const person = one<PersonRow>(`SELECT ${PERSON} FROM people WHERE email = ?`, email);
+    if (!(await matchesCode(person, body.code)) || !person) throw new UserError(401, 'Adresse e-mail ou mot de passe incorrect.');
+    run('DELETE FROM attempts WHERE key = ?', key);
+    await enter(c, person.id);
     return c.json({ ok: true });
   });
+
+  /** Ouvre la session, et récupère ce que cet appareil avait réservé sans compte. */
+  async function enter(c: Ctx, personId: string) {
+    const guest = await currentPerson(c);
+    if (guest?.guest && guest.id !== personId) adoptGuest(guest.id, personId);
+    await openSession(c, personId);
+  }
 
   app.post('/logout', async (c) => {
     const token = getCookie(c, COOKIE);
@@ -475,62 +533,218 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
     return c.json({ ok: true });
   });
 
-  app.get('/invites/:token', (c) => {
-    const group = groupByInvite(c.req.param('token'));
-    const owner = group
-      ? one<{ name: string }>('SELECT name FROM people WHERE id = ?', group.owner_id)
-      : one<{ name: string }>('SELECT name FROM people WHERE is_admin = 1 LIMIT 1');
-    return c.json<Invite>({ id: group?.id ?? null, groupName: group?.name ?? null, ownerName: owner?.name ?? '' });
+  // --- S'inscrire, retrouver son mot de passe, changer d'adresse : un code à 6 chiffres reçu par e-mail ---
+
+  type Pending = {
+    token_hash: string; kind: 'inscription' | 'oubli' | 'adresse'; email: string; person_id: string | null; name: string | null;
+    code_hash: string | null; pin_hash: string; tries: number;
+  };
+
+  const spaced = (pin: string) => `${pin.slice(0, 3)} ${pin.slice(3)}`;
+  const LETTERS = {
+    inscription: { subject: (pin: string) => `${pin} est ton code pour ouvrir ton compte Bolduc`, why: "Voici le code pour ouvrir ton compte Bolduc :", else: "Si tu n'as rien demandé, ignore cet e-mail : aucun compte ne sera créé." },
+    oubli: { subject: (pin: string) => `${pin} est ton code pour changer de mot de passe`, why: 'Voici le code pour choisir un nouveau mot de passe Bolduc :', else: "Si tu n'as rien demandé, ignore cet e-mail : ton mot de passe ne change pas." },
+    adresse: { subject: (pin: string) => `${pin} est ton code pour confirmer cette adresse`, why: 'Voici le code pour utiliser cette adresse avec ton compte Bolduc :', else: "Si tu n'as rien demandé, ignore cet e-mail : rien ne changera." },
+  };
+
+  /** Limite ce qui part vers une même adresse, pour que personne ne serve à inonder la boîte de quelqu'un. */
+  function throttleMail(c: Ctx, email: string) {
+    if (!mail || !contact) throw new UserError(503, 'Les inscriptions ouvriront bientôt.');
+    throttleIp(c, 'courrier-ip', 12);
+    const message = 'Beaucoup d\'e-mails sont déjà partis vers cette adresse. Regarde dans les indésirables, ou réessaie plus tard.';
+    throttle(`courrier:${email}`, 4, { message });
+    throttle(`courrier-jour:${email}`, 12, { minutes: 24 * 60, message });
+    throttle('courrier-total', 500, { message: 'Bolduc reçoit beaucoup de demandes en ce moment. Réessaie dans un quart d\'heure.' });
+  }
+
+  /** Enregistre la demande et envoie le code. Renvoie l'identifiant que l'appareil redonnera avec le code. */
+  async function ask(c: Ctx, pending: { kind: Pending['kind']; email: string; personId?: string; name?: string; codeHash?: string }) {
+    const { kind, email, personId = null, name = null, codeHash = null } = pending;
+    const id = randomToken();
+    const pin = createPin();
+    // Déjà un compte à cette adresse, ou aucun à récupérer : l'écran reste le même, pour ne rien révéler à quelqu'un d'autre.
+    const dead = kind === 'oubli' ? !personId : !!one('SELECT 1 AS ok FROM people WHERE email = ?', email);
+    run(
+      `INSERT INTO confirmations (token_hash, kind, email, person_id, name, code_hash, pin_hash, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      await hashToken(id), kind, email, personId, name, codeHash, dead ? '' : await hashToken(id + pin), Date.now() + PIN_MINUTES * 60_000,
+    );
+    const letter = LETTERS[kind];
+    const origin = siteOf(c);
+    const sent = !dead ? mail!({
+      to: email, subject: letter.subject(spaced(pin)),
+      text: `${letter.why}\n\n${spaced(pin)}\n\nIl est valable ${PIN_MINUTES} minutes. Ne le donne à personne, même à quelqu'un qui dit venir de Bolduc.\n\n${letter.else}`,
+    }) : kind !== 'oubli' ? mail!({
+      to: email, subject: 'Tu as déjà un compte Bolduc',
+      text: `Quelqu'un, sans doute toi, vient d'indiquer cette adresse sur Bolduc. Elle est déjà utilisée par un compte.\n\nPour te connecter : ${origin}/connexion\nMot de passe oublié : ${origin}/mot-de-passe\n\nSi ce n'était pas toi, ignore cet e-mail : rien n'a changé.`,
+    }) : Promise.resolve();
+    // Pour un mot de passe oublié, on n'attend pas : la durée dirait si un compte existe.
+    if (kind === 'oubli') void sent.catch((error) => console.error(error));
+    else {
+      await sent.catch((error) => {
+        console.error(error);
+        throw new UserError(503, "L'e-mail n'a pas pu partir. Vérifie l'adresse, puis réessaie.");
+      });
+    }
+    return id;
+  }
+
+  app.post('/signup', async (c) => {
+    const body = await readBody(c);
+    const name = readName(body.name);
+    const email = readEmail(body.email);
+    const code = readCode(body.code, email);
+    if (body.accepted !== true) throw new UserError(400, "Il faut accepter les conditions d'utilisation pour ouvrir un compte.");
+    throttleMail(c, email);
+    return c.json({ id: await ask(c, { kind: 'inscription', email, name, codeHash: await hashCode(code) }) });
   });
 
-  app.post('/invites/:token/register', async (c) => {
-    const body = await readBody(c);
-    const token = c.req.param('token');
+  app.post('/recover', async (c) => {
+    const email = readEmail((await readBody(c)).email);
+    throttleMail(c, email);
+    const personId = one<{ id: string }>('SELECT id FROM people WHERE email = ?', email)?.id;
+    return c.json({ id: await ask(c, { kind: 'oubli', email, personId }) });
+  });
+
+  /** Vérifie les 6 chiffres. La demande ne sert qu'une fois, et ne supporte que quelques essais. */
+  async function confirm(c: Ctx, body: Body, kinds: Pending['kind'][]) {
     throttleIp(c);
-    groupByInvite(token);
-    const name = readName(body.name);
-    const code = readCode(body.code);
-    assertNameFree(name);
-    const codeHash = await hashCode(code);
+    const id = typeof body.id === 'string' ? body.id : '';
+    const pin = typeof body.pin === 'string' ? body.pin.replace(/\D/g, '') : '';
+    const [tokenHash, pinHash] = [await hashToken(id), await hashToken(id + pin)];
+    const pending = one<Pending>(
+      'SELECT token_hash, kind, email, person_id, name, code_hash, pin_hash, tries FROM confirmations WHERE token_hash = ? AND expires_at > ?', tokenHash, Date.now(),
+    );
+    if (!pending || !kinds.includes(pending.kind) || pending.tries >= PIN_TRIES) throw new UserError(404, 'Ce code n\'est plus valable. Demande-en un nouveau.');
+    run('UPDATE confirmations SET tries = tries + 1 WHERE token_hash = ?', tokenHash);
+    if (pending.pin_hash !== pinHash) {
+      throw new UserError(400, pending.tries + 1 < PIN_TRIES ? "Ce n'est pas le bon code. Vérifie l'e-mail le plus récent." : 'Ce n\'est pas le bon code. Demande-en un nouveau.');
+    }
+    return pending;
+  }
+  const used = (pending: Pending) => run('DELETE FROM confirmations WHERE token_hash = ?', pending.token_hash);
+
+  app.post('/signup/confirm', async (c) => {
+    const pending = await confirm(c, await readBody(c), ['inscription']);
+    const current = await currentPerson(c);
+    // Pour les e-mails qui partent sans qu'une page soit ouverte.
+    run("INSERT INTO settings (key, value) VALUES ('origin', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", siteOf(c));
     const id = storage.transactionSync(() => {
-      const group = groupByInvite(token);
-      const personId = createPerson(name, codeHash, false);
-      if (group) joinGroup(group.id, personId);
-      return personId;
+      if (one('SELECT 1 AS ok FROM people WHERE email = ?', pending.email)) throw new UserError(409, 'Cette adresse a déjà un compte. Connecte-toi.');
+      used(pending);
+      return createAccount({ name: pending.name!, email: pending.email, codeHash: pending.code_hash!, guestId: current?.guest ? current.id : undefined });
     });
     await openSession(c, id);
     return c.json({ ok: true });
   });
 
-  app.get('/resets/:token', async (c) => c.json({ name: (await resetByToken(c.req.param('token'))).name }));
-
-  app.post('/resets/:token', async (c) => {
-    const code = readCode((await readBody(c)).code);
-    throttleIp(c);
+  app.post('/recover/confirm', async (c) => {
+    const body = await readBody(c);
+    // Avant de compter un essai : un mot de passe trop simple ne doit pas en faire perdre un.
+    const code = readCode(body.code);
+    const pending = await confirm(c, body, ['oubli']);
+    const personId = pending.person_id!;
     const codeHash = await hashCode(code);
-    const reset = await resetByToken(c.req.param('token'));
     storage.transactionSync(() => {
-      run('UPDATE people SET code_hash = ? WHERE id = ?', codeHash, reset.person_id);
-      run('DELETE FROM code_resets WHERE person_id = ?', reset.person_id);
-      run('DELETE FROM sessions WHERE person_id = ?', reset.person_id);
-      run('DELETE FROM push_devices WHERE person_id = ?', reset.person_id);
-      run('DELETE FROM attempts WHERE key = ?', `nom:${nameKey(reset.name)}`);
+      used(pending);
+      run('UPDATE people SET code_hash = ? WHERE id = ?', codeHash, personId);
+      run('DELETE FROM sessions WHERE person_id = ?', personId);
+      run('DELETE FROM push_devices WHERE person_id = ?', personId);
+      run("DELETE FROM attempts WHERE key = ?1 OR key LIKE ?2", `compte:${pending.email}`, `connexion:${pending.email.replace(/[%_]/g, '_')}:%`);
     });
-    await openSession(c, reset.person_id);
+    await enter(c, personId);
     return c.json({ ok: true });
   });
+
+  app.get('/invites/:token', (c) => {
+    throttleIp(c, 'invitations', 200);
+    const group = groupByInvite(c.req.param('token'));
+    return c.json<Invite>({ id: group.id, groupName: group.name, ownerName: one<{ name: string }>('SELECT name FROM people WHERE id = ?', group.owner_id)!.name });
+  });
+
+  // --- Une liste ouverte par son lien, sans compte ---------------------------
+
+  const listByLink = (c: Ctx) => {
+    throttleIp(c, 'listes', 400);
+    const owner = one<PersonRow>(`SELECT ${PERSON} FROM people WHERE share_token = ?`, c.req.param('token') ?? '');
+    if (!owner) throw new UserError(404, "Ce lien n'est plus valable. Demande le nouveau à la personne qui te l'a envoyé.");
+    return owner;
+  };
+  /** Seulement ce qui est visible partout : une idée limitée à un groupe n'apparaît pas ici. */
+  const OPEN = 'i.everywhere = 1 AND i.removed_at IS NULL AND i.received_at IS NULL';
+
+  app.get('/shared/:token', async (c) => {
+    const owner = listByLink(c);
+    const me = await currentPerson(c);
+    return c.json<SharedList>({
+      name: owner.name, paper: owner.paper, managedBy: managerOf(owner)?.name ?? null,
+      you: !me || me.guest ? 'visitor' : me.id === owner.id ? 'owner' : 'account',
+      guest: me?.guest ? me.name : null,
+      items: all<ItemRow>(`SELECT ${ITEM} FROM items i WHERE i.person_id = ? AND ${OPEN} ORDER BY i.created_at DESC, i.rowid DESC`, owner.id).map(toItem),
+    });
+  });
+
+  app.get('/shared/:token/items/:id/photo', (c) => {
+    const owner = listByLink(c);
+    const id = c.req.param('id');
+    if (!one(`SELECT 1 AS ok FROM items i WHERE i.id = ? AND i.person_id = ? AND ${OPEN}`, id, owner.id)) throw new UserError(404, "Cette photo n'existe plus.");
+    return sendPhoto(c, id);
+  });
+
+  /**
+   * Ce qui est déjà pris, sans aucun nom. À part de la liste elle-même : la personne concernée doit le demander
+   * exprès, et n'obtient rien si elle est connectée à son compte.
+   */
+  app.get('/shared/:token/states', async (c) => {
+    const owner = listByLink(c);
+    const me = await currentPerson(c);
+    if (me?.id === owner.id) throw new UserError(403, "C'est ta liste : la surprise reste entière.");
+    return c.json(all<{ id: string; title: string; open: number; mine: number }>(
+      `SELECT i.id, i.title, (${OPEN}) AS open, MAX(r.person_id = ?2) AS mine
+       FROM items i JOIN reservations r ON r.item_id = i.id WHERE i.person_id = ?1 GROUP BY i.id HAVING open = 1 OR (mine = 1 AND i.everywhere = 1)`, owner.id, me?.id ?? '',
+    ).map((row): SharedState => ({ id: row.id, title: row.title, state: row.mine ? 'mine' : 'taken', gone: !row.open })));
+  });
+
+  app.post('/shared/:token/items/:id/reservation', async (c) => {
+    const owner = listByLink(c);
+    const me = await currentPerson(c);
+    const itemId = c.req.param('id');
+    const { name } = await readBody(c);
+    if (me && !me.guest) throw new UserError(400, 'Ajoute cette liste aux tiennes pour réserver avec ton compte.');
+    throttleIp(c, 'visiteurs', 30);
+    if (!one(`SELECT 1 AS ok FROM items i WHERE i.id = ? AND i.person_id = ? AND ${OPEN}`, itemId, owner.id)) throw new UserError(409, "Cette idée vient d'être retirée de la liste.");
+    const guestName = me ? null : readName(name);
+    const id = storage.transactionSync(() => {
+      const guestId = me?.id ?? createGuest(guestName!);
+      follow(guestId, owner.id);
+      reserve(guestId, itemId, false);
+      return guestId;
+    });
+    if (!me) await openSession(c, id);
+    return c.json({ ok: true });
+  });
+
+  app.delete('/shared/:token/items/:id/reservation', async (c) => {
+    const owner = listByLink(c);
+    const me = await currentPerson(c);
+    if (me) run('DELETE FROM reservations WHERE person_id = ? AND item_id = (SELECT id FROM items WHERE id = ? AND person_id = ?)', me.id, c.req.param('id'), owner.id);
+    return c.json({ ok: true });
+  });
+
+  const follow = (personId: string, ownerId: string) =>
+    run('INSERT OR IGNORE INTO follows (person_id, owner_id, created_at) VALUES (?, ?, ?)', personId, ownerId, Date.now());
 
   // --- Tout ce qui suit exige d'être connecté ------------------------------
 
   app.use(async (c, next) => {
     const me = await currentPerson(c);
-    if (!me) throw new UserError(401, 'Reconnecte-toi pour continuer.');
+    if (!me || me.guest) throw new UserError(401, 'Reconnecte-toi pour continuer.');
     c.set('me', me);
     await next();
   });
 
   const toMe = (row: PersonRow) => ({
     id: row.id, name: row.name, paper: row.paper, birthday: row.birthday, isAdmin: !!row.is_admin, reminders: !!row.reminders,
+    email: row.email ?? '', shareToken: row.share_token,
   });
 
   function groupsOf(personId: string): Group[] {
@@ -543,6 +757,7 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
       name: group.name,
       ownerId: group.owner_id,
       ...(group.owner_id === personId || group.can_invite ? { inviteToken: group.invite_token } : {}),
+      draw: drawOf(group.id, personId),
       members: all<{ id: string; name: string; paper: number; birthday: string | null; can_invite: number; manager_id: string | null; manager: string | null; ideas: number; taken: number }>(
         `SELECT p.id, p.name, p.paper, p.birthday, m.can_invite, pm.id AS manager_id, pm.name AS manager, COUNT(DISTINCT i.id) AS ideas, COUNT(DISTINCT r.item_id) AS taken
          FROM memberships m JOIN people p ON p.id = m.person_id LEFT JOIN people pm ON pm.id = p.managed_by
@@ -567,18 +782,16 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
     const name = readName(body.name);
     const birthday = readBirthday(body.birthday);
     const paper = readPaper(body.paper);
-    assertNameFree(name, me.id);
-    run('UPDATE people SET name = ?, name_key = ?, birthday = ?, paper = ? WHERE id = ?', name, nameKey(name), birthday, paper, me.id);
+    run('UPDATE people SET name = ?, name_key = ?, birthday = ?, paper = ? WHERE id = ?', name, sortKey(name, me.id), birthday, paper, me.id);
     return c.json({ ok: true });
   });
 
   app.post('/me/code', async (c) => {
     const me = c.get('me');
     const body = await readBody(c);
-    const next = readCode(body.next);
+    const next = readCode(body.next, me.email ?? '');
     throttle(`code:${me.id}`, 8);
-    const current = typeof body.current === 'string' ? body.current.normalize('NFC').trim().slice(0, 100) : '';
-    if (!(await matchesCode(me, current))) throw new UserError(400, 'Ton code actuel est incorrect.');
+    if (!(await matchesCode(me, body.current))) throw new UserError(400, 'Ton mot de passe actuel est incorrect.');
     run('UPDATE people SET code_hash = ? WHERE id = ?', await hashCode(next), me.id);
     // Déconnecte les autres appareils, puis rouvre une session sur celui-ci.
     run('DELETE FROM sessions WHERE person_id = ?', me.id);
@@ -588,14 +801,45 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
     return c.json({ ok: true });
   });
 
+  // Changer d'adresse : le mot de passe d'abord, puis le code reçu à la nouvelle adresse.
+  app.post('/me/email', async (c) => {
+    const me = c.get('me');
+    const body = await readBody(c);
+    const email = readEmail(body.email);
+    if (email === me.email) throw new UserError(400, "C'est déjà ton adresse.");
+    // Sinon, plus personne ne recevrait les signalements.
+    if (me.is_admin) throw new UserError(400, 'Cette adresse est celle de l\'administration. Change d\'abord ADMIN_EMAIL dans les réglages de Cloudflare, puis reviens ici.');
+    throttle(`code:${me.id}`, 8);
+    if (!(await matchesCode(me, body.code))) throw new UserError(400, 'Ce mot de passe est incorrect.');
+    throttleMail(c, email);
+    return c.json({ id: await ask(c, { kind: 'adresse', email, personId: me.id }) });
+  });
+
+  app.post('/me/email/confirm', async (c) => {
+    const me = c.get('me');
+    const pending = await confirm(c, await readBody(c), ['adresse']);
+    if (pending.person_id !== me.id) throw new UserError(404, "Ce code n'est plus valable. Demande-en un nouveau.");
+    storage.transactionSync(() => {
+      if (one('SELECT 1 AS ok FROM people WHERE email = ?', pending.email)) throw new UserError(409, 'Cette adresse a déjà un compte.');
+      used(pending);
+      run('UPDATE people SET email = ?, is_admin = ? WHERE id = ?', pending.email, pending.email === adminEmail ? 1 : 0, me.id);
+    });
+    // L'ancienne adresse l'apprend, au cas où quelqu'un d'autre aurait fait le changement.
+    if (me.email) {
+      void mail!({
+        to: me.email, subject: 'Ton compte Bolduc a changé d\'adresse',
+        text: `Ton compte Bolduc utilise maintenant une autre adresse e-mail.\n\nSi ce n'était pas toi, réponds vite à cet e-mail, ou écris à ${contact!.email}.`,
+      }).catch((error) => console.error(error));
+    }
+    return c.json({ ok: true });
+  });
+
   app.post('/me/delete', async (c) => {
     const me = c.get('me');
     const { code } = await readBody(c);
     throttle(`code:${me.id}`, 8);
-    if (!(await matchesCode(me, typeof code === 'string' ? code.normalize('NFC').trim().slice(0, 100) : ''))) {
-      throw new UserError(400, 'Ce code est incorrect.');
-    }
-    if (me.is_admin && one('SELECT 1 AS ok FROM people WHERE id <> ? AND managed_by IS NULL LIMIT 1', me.id)) {
+    if (!(await matchesCode(me, code))) throw new UserError(400, 'Ce mot de passe est incorrect.');
+    if (me.is_admin && one('SELECT 1 AS ok FROM people WHERE id <> ? AND email IS NOT NULL LIMIT 1', me.id)) {
       throw new UserError(400, "Tu administres Bolduc : ton compte ne peut pas être supprimé tant que d'autres personnes l'utilisent.");
     }
     deletePerson(me.id);
@@ -747,7 +991,9 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
   app.post('/items/:id/restore', (c) => {
     const id = c.req.param('id');
     assertMine(c, id);
-    run('UPDATE items SET removed_at = NULL WHERE id = ?', id);
+    if (!run('UPDATE items SET removed_at = NULL WHERE id = ? AND banned = 0', id)) {
+      throw new UserError(403, "Cette idée a été retirée après un signalement : elle ne peut pas être remise.");
+    }
     reappear(id);
     return c.json({ ok: true });
   });
@@ -776,8 +1022,8 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
   }
 
   const childrenOf = (managerId: string): Child[] =>
-    all<{ id: string; name: string; paper: number; birthday: string | null; ideas: number; taken: number }>(
-      `SELECT p.id, p.name, p.paper, p.birthday, COUNT(DISTINCT i.id) AS ideas, COUNT(DISTINCT r.item_id) AS taken
+    all<{ id: string; name: string; paper: number; birthday: string | null; shareToken: string | null; ideas: number; taken: number }>(
+      `SELECT p.id, p.name, p.paper, p.birthday, p.share_token AS shareToken, COUNT(DISTINCT i.id) AS ideas, COUNT(DISTINCT r.item_id) AS taken
        FROM people p LEFT JOIN items i ON i.person_id = p.id AND i.removed_at IS NULL AND i.received_at IS NULL
        LEFT JOIN reservations r ON r.item_id = i.id
        WHERE p.managed_by = ? GROUP BY p.id ORDER BY p.created_at, p.id`, managerId,
@@ -803,10 +1049,10 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
     }
     const id = crypto.randomUUID();
     storage.transactionSync(() => {
-      // Pas de code, et une clé trop longue pour être un prénom : deux enfants peuvent s'appeler pareil.
+      // Ni adresse ni mot de passe : personne ne peut se connecter à sa place.
       run(
         'INSERT INTO people (id, name, name_key, code_hash, paper, birthday, managed_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        id, name, `enfant:${id}`, '', leastUsedPaper(), birthday, me.id, Date.now(),
+        id, name, sortKey(name, id), '', leastUsedPaper(), birthday, me.id, Date.now(),
       );
       setChildGroups(me.id, id, groups);
     });
@@ -819,7 +1065,7 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
     const [name, birthday, paper] = [readName(body.name), readBirthday(body.birthday), readPaper(body.paper)];
     const groups = readAudience(body.groups) ?? [];
     storage.transactionSync(() => {
-      run('UPDATE people SET name = ?, birthday = ?, paper = ? WHERE id = ?', name, birthday, paper, child.id);
+      run('UPDATE people SET name = ?, name_key = ?, birthday = ?, paper = ? WHERE id = ?', name, sortKey(name, child.id), birthday, paper, child.id);
       setChildGroups(c.get('me').id, child.id, groups);
     });
     return c.json({ ok: true });
@@ -832,6 +1078,121 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
 
   app.get('/children/:id/items', (c) => c.json(itemsOf(childOf(c, c.req.param('id')).id)));
 
+  // --- Ouvrir une liste par un lien ------------------------------------------
+
+  /** Ferme le lien. Ceux qui ne voyaient la liste que par lui la perdent, et ce qu'ils avaient réservé redevient libre. */
+  function closeLink(ownerId: string) {
+    const lost = all<{ person_id: string; item_id: string }>(
+      `SELECT r.person_id, r.item_id FROM reservations r JOIN items i ON i.id = r.item_id JOIN follows f ON f.person_id = r.person_id AND f.owner_id = i.person_id
+       WHERE i.person_id = ? AND r.given_at IS NULL`, ownerId,
+    );
+    run('UPDATE people SET share_token = NULL WHERE id = ?', ownerId);
+    run('DELETE FROM follows WHERE owner_id = ?', ownerId);
+    for (const { person_id, item_id } of lost) freeIfHidden(person_id, item_id);
+  }
+
+  const freeIfHidden = (personId: string, itemId: string) =>
+    run(
+      `DELETE FROM reservations WHERE person_id = ? AND item_id = ? AND NOT EXISTS (
+         SELECT 1 FROM items i WHERE i.id = reservations.item_id AND ${visibleTo('reservations.person_id')}
+       )`, personId, itemId,
+    );
+
+  // « pour » : la liste d'un enfant dont je m'occupe. Redemander un lien annule l'ancien.
+  app.post('/share', async (c) => {
+    const { pour, on } = await readBody(c);
+    const id = pour === undefined ? c.get('me').id : childOf(c, pour).id;
+    storage.transactionSync(() => {
+      closeLink(id);
+      if (on === true) run('UPDATE people SET share_token = ? WHERE id = ?', randomToken(16), id);
+    });
+    return c.json({ ok: true });
+  });
+
+  // Avec un compte, la liste rejoint les miennes : je la retrouve, et je réserve à mon nom.
+  app.post('/shared/:token/follow', (c) => {
+    const me = c.get('me');
+    const owner = listByLink(c);
+    if (owner.id === me.id) throw new UserError(400, "C'est ta liste.");
+    if (!shareGroup(me.id, owner.id)) follow(me.id, owner.id);
+    if (!canSee(me.id, owner.id)) throw new UserError(404, "Cette liste n'est pas visible.");
+    return c.json({ id: owner.id });
+  });
+
+  app.delete('/people/:id/follow', (c) => {
+    const [me, owner] = [c.get('me').id, c.req.param('id')];
+    storage.transactionSync(() => {
+      const mine = all<{ item_id: string }>(
+        'SELECT r.item_id FROM reservations r JOIN items i ON i.id = r.item_id WHERE r.person_id = ? AND i.person_id = ? AND r.given_at IS NULL', me, owner,
+      );
+      run('DELETE FROM follows WHERE person_id = ? AND owner_id = ?', me, owner);
+      for (const { item_id } of mine) freeIfHidden(me, item_id);
+    });
+    return c.json({ ok: true });
+  });
+
+  /** Les listes ajoutées par leur lien, quand aucun groupe commun ne les montre déjà. */
+  function followedBy(personId: string): Followed[] {
+    return all<{ id: string; name: string; paper: number; manager: string | null; ideas: number; taken: number }>(
+      `SELECT p.id, p.name, p.paper, pm.name AS manager, COUNT(DISTINCT i.id) AS ideas, COUNT(DISTINCT r.item_id) AS taken
+       FROM follows f JOIN people p ON p.id = f.owner_id LEFT JOIN people pm ON pm.id = p.managed_by
+       LEFT JOIN items i ON i.person_id = p.id AND i.removed_at IS NULL AND i.received_at IS NULL AND ${visibleTo('?1')}
+       LEFT JOIN reservations r ON r.item_id = i.id
+       WHERE f.person_id = ?1 AND p.share_token IS NOT NULL GROUP BY p.id ORDER BY p.name_key`, personId,
+    ).filter((row) => canSee(personId, row.id) && !shareGroup(personId, row.id)).map(({ taken, manager, ...row }) => ({ ...row, managedBy: manager, free: row.ideas - taken }));
+  }
+
+  // --- Tirage au sort ----------------------------------------------------------
+
+  /** Ce que chacun peut savoir : qui participe, et seulement sa propre pioche ou celle des enfants dont il s'occupe. */
+  function drawOf(groupId: string, personId: string): Draw | null {
+    const draw = one<{ name: string; budget_cents: number | null; created_at: number; broken: number }>(
+      'SELECT name, budget_cents, created_at, broken FROM draws WHERE group_id = ?', groupId,
+    );
+    if (!draw) return null;
+    const pairs = all<{ giver: string; giver_name: string; manager: string | null; receiver: string; receiver_name: string; receiver_paper: number; changed: number }>(
+      `SELECT d.giver_id AS giver, g.name AS giver_name, g.managed_by AS manager, d.receiver_id AS receiver, r.name AS receiver_name, r.paper AS receiver_paper, d.changed
+       FROM draw_pairs d JOIN people g ON g.id = d.giver_id JOIN people r ON r.id = d.receiver_id WHERE d.group_id = ? ORDER BY g.name_key`, groupId,
+    );
+    return {
+      name: draw.name, budgetCents: draw.budget_cents, at: draw.created_at, broken: !!draw.broken, people: pairs.map((pair) => pair.giver),
+      mine: pairs.filter((pair) => pair.giver === personId || pair.manager === personId).map((pair) => ({
+        // « for » : pour qui je m'en occupe, si ce n'est pas pour moi.
+        for: pair.giver === personId ? null : pair.giver_name,
+        to: { id: pair.receiver, name: pair.receiver_name, paper: pair.receiver_paper }, changed: !!pair.changed,
+      })),
+    };
+  }
+
+  // Un tirage par groupe : en refaire un remplace le précédent.
+  app.post('/groups/:id/draw', async (c) => {
+    const draw = readDraw(await readBody(c));
+    const group = groupOwnedBy(c.req.param('id'), c.get('me').id);
+    const members = new Map(all<{ id: string; managed_by: string | null }>(
+      'SELECT p.id, p.managed_by FROM memberships m JOIN people p ON p.id = m.person_id WHERE m.group_id = ?', group.id,
+    ).map((row) => [row.id, row.managed_by ?? row.id]));
+    if (!draw.people.every((id) => members.has(id))) throw new UserError(409, 'Une personne choisie vient de quitter le groupe. Vérifie la liste.');
+    const apart = new Set(draw.apart.flatMap(([a, b]) => [`${a} ${b}`, `${b} ${a}`]));
+    const pairs = drawNames(draw.people, (giver, receiver) => !apart.has(`${giver} ${receiver}`) && !isApart(giver, receiver));
+    if (!pairs) throw new UserError(400, "Avec ces exclusions, aucun tirage n'est possible. Enlèves-en une, ou ajoute quelqu'un.");
+    storage.transactionSync(() => {
+      run('DELETE FROM draws WHERE group_id = ?', group.id);
+      run('INSERT INTO draws (group_id, name, budget_cents, created_at) VALUES (?, ?, ?, ?)', group.id, draw.name, draw.budgetCents, Date.now());
+      for (const [giver, receiver] of pairs) run('INSERT INTO draw_pairs (group_id, giver_id, receiver_id) VALUES (?, ?, ?)', group.id, giver, receiver);
+    });
+    const told = new Set(draw.people.map((id) => members.get(id)!));
+    told.delete(c.get('me').id);
+    void Promise.all([...told].map((id) => notifyPerson(id, {
+      title: `Le tirage « ${draw.name} » est fait`, body: 'Découvre à qui offrir un cadeau.', url: '/a-offrir', tag: `tirage-${group.id}`,
+    }, new URL(c.req.url).origin))).catch((error) => console.error(error));
+    return c.json({ ok: true }, 201);
+  });
+
+  app.delete('/groups/:id/draw', (c) => {
+    run('DELETE FROM draws WHERE group_id = ?', groupOwnedBy(c.req.param('id'), c.get('me').id).id);
+    return c.json({ ok: true });
+  });
+
   // --- Les listes des autres -----------------------------------------------
 
   app.get('/people/:id', (c) => {
@@ -839,7 +1200,8 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
     const id = c.req.param('id');
     const person = one<PersonRow>(`SELECT ${PERSON} FROM people WHERE id = ?`, id);
     // Sa propre liste passe par /items, qui ne contient aucune réservation.
-    if (!person || id === me.id || !shareGroup(me.id, id)) throw new UserError(404, "Cette liste n'est pas visible.");
+    if (!person || id === me.id || !canSee(me.id, id)) throw new UserError(404, "Cette liste n'est pas visible.");
+    const close = shareGroup(me.id, id);
 
     const reservations = seenBy(me.id, all<GiverRow>(
       `SELECT ${GIVER} FROM reservations r JOIN people g ON g.id = r.person_id JOIN items i ON i.id = r.item_id
@@ -850,7 +1212,7 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
          AND ${visibleTo('?2')} ORDER BY i.created_at DESC, i.rowid DESC`, id, me.id,
     ).map((row): ReservableItem => ({ ...toItem(row), reservation: reservations.get(row.id) ?? null }));
     return c.json<PersonList>({
-      id, name: person.name, paper: person.paper, birthday: person.birthday, items, askedAt: recentAsk(me.id, id),
+      id, name: person.name, paper: person.paper, birthday: close ? person.birthday : null, followed: !close, items, askedAt: recentAsk(me.id, id),
       answered: !!one(`SELECT 1 AS ok FROM asks a WHERE a.from_id = ? AND a.to_id = ? AND ${ANSWERED}`, me.id, id),
       managedBy: managerOf(person),
       // Pour la liste d'un enfant, c'est la personne qui s'en occupe qui compte.
@@ -866,7 +1228,7 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
     const me = c.get('me');
     const id = c.req.param('id');
     const person = one<PersonRow>(`SELECT ${PERSON} FROM people WHERE id = ?`, id);
-    if (!person || id === me.id || !shareGroup(me.id, id)) throw new UserError(404, "Cette liste n'est pas visible.");
+    if (!person || id === me.id || !canSee(me.id, id)) throw new UserError(404, "Cette liste n'est pas visible.");
     if (person.managed_by === me.id) throw new UserError(400, "C'est toi qui t'occupes de cette liste.");
     if (recentAsk(me.id, id)) throw new UserError(409, `Tu as déjà demandé des idées à ${person.name} cette semaine.`);
     run(
@@ -907,7 +1269,7 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
     const target = c.req.param('id');
     // Bloquer depuis la liste d'un enfant bloque la personne qui s'en occupe, et toutes ses listes.
     const id = one<{ id: string }>('SELECT COALESCE(managed_by, id) AS id FROM people WHERE id = ?', target)?.id;
-    if (!id || id === me || !sameGroup(me, target)) throw new UserError(404, "Cette liste n'est pas visible.");
+    if (!id || id === me || !(sameGroup(me, target) || canSee(me, target))) throw new UserError(404, "Cette liste n'est pas visible.");
     storage.transactionSync(() => {
       run('INSERT INTO blocks (blocker_id, blocked_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING', me, id, Date.now());
       // Comme en quittant un groupe : ce qui restait à offrir entre ces deux personnes est libéré.
@@ -929,7 +1291,7 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
   app.post('/reports', async (c) => {
     const me = c.get('me').id;
     const report = readReport(await readBody(c));
-    if (report.personId === me || manages(me, report.personId) || !shareGroup(me, report.personId)) throw new UserError(404, "Cette liste n'est pas visible.");
+    if (report.personId === me || manages(me, report.personId) || !canSee(me, report.personId)) throw new UserError(404, "Cette liste n'est pas visible.");
     if (report.itemId && visibleItem(report.itemId, me).person_id !== report.personId) throw new UserError(404, "Cette idée n'existe plus.");
     throttle(`signalement:${me}`, 10);
     run(
@@ -938,8 +1300,21 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
        ), ?5, ?6, ?7)`,
       crypto.randomUUID(), me, report.personId, report.itemId, report.reason, report.details, Date.now(),
     );
+    alertAdmin(REPORT_REASONS[report.reason as ReportReason], siteOf(c));
     return c.json({ ok: true }, 201);
   });
+
+  /** Un signalement n'attend pas que la personne qui administre pense à ouvrir Bolduc. Sans prénom : une boîte mail se partage parfois. */
+  function alertAdmin(reason: string, origin: string) {
+    const push = all<{ id: string }>('SELECT id FROM people WHERE is_admin = 1').map(({ id }) => notifyPerson(id, {
+      title: 'Un signalement à examiner', body: reason, url: '/profil', tag: 'signalement',
+    }, origin));
+    const letter = adminEmail && mail ? [mail({
+      to: adminEmail, subject: 'Bolduc : un signalement à examiner',
+      text: `Quelqu'un vient de signaler un problème sur Bolduc.\n\nMotif : ${reason}\n\nPour l'examiner : ${origin}/profil`,
+    })] : [];
+    void Promise.all([...push, ...letter]).catch((error) => console.error(error));
+  }
 
   // --- Notifications ---------------------------------------------------------
 
@@ -980,25 +1355,29 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
     const me = c.get('me');
     const id = c.req.param('id');
     const { shared } = await readBody(c);
-    // Aucune attente à partir d'ici : deux réservations simultanées passent l'une après l'autre.
-    const item = visibleItem(id, me.id);
+    reserve(me.id, id, shared === true);
+    return c.json({ ok: true });
+  });
+
+  /** Sans aucune attente : deux réservations simultanées passent l'une après l'autre. */
+  function reserve(personId: string, itemId: string, shared: boolean) {
+    const item = visibleItem(itemId, personId);
     if (item.removed_at) throw new UserError(409, "Cette idée vient d'être retirée de la liste.");
     if (item.received_at) throw new UserError(409, "Ce cadeau vient d'être reçu.");
     const rows = all<{ person_id: string; shared: number; given_at: number | null }>(
-      'SELECT person_id, shared, given_at FROM reservations WHERE item_id = ?', id,
+      'SELECT person_id, shared, given_at FROM reservations WHERE item_id = ?', itemId,
     );
     if (rows.some((row) => row.given_at !== null)) throw new UserError(409, 'Ce cadeau a déjà été offert.');
-    const others = rows.filter((row) => row.person_id !== me.id);
+    const others = rows.filter((row) => row.person_id !== personId);
     if (others.some((row) => !row.shared)) throw new UserError(409, "Quelqu'un vient de réserver cette idée.");
-    if (others.length && shared !== true) throw new UserError(409, 'Ce cadeau se fait maintenant à plusieurs. Tu peux participer.');
+    if (others.length && !shared) throw new UserError(409, 'Ce cadeau se fait maintenant à plusieurs. Tu peux participer.');
     run(
       `INSERT INTO reservations (item_id, person_id, created_at, shared, seen)
        SELECT i.id, ?, ?, ?, ${SNAPSHOT} FROM items i WHERE i.id = ?
        ON CONFLICT(item_id, person_id) DO UPDATE SET shared = excluded.shared`,
-      me.id, Date.now(), shared === true ? 1 : 0, id,
+      personId, Date.now(), shared ? 1 : 0, itemId,
     );
-    return c.json({ ok: true });
-  });
+  }
 
   app.delete('/items/:id/reservation', (c) => {
     run('DELETE FROM reservations WHERE item_id = ? AND person_id = ?', c.req.param('id'), c.get('me').id);
@@ -1012,7 +1391,7 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
       `SELECT i.person_id AS owner FROM reservations r JOIN items i ON i.id = r.item_id
        WHERE r.item_id = ? AND r.person_id = ?`, itemId, me,
     );
-    if (!row || !shareGroup(me, row.owner)) throw new UserError(404, "Tu n'offres plus ce cadeau.");
+    if (!row || !canSee(me, row.owner)) throw new UserError(404, "Tu n'offres plus ce cadeau.");
   };
 
   // Un cadeau à plusieurs est offert une seule fois : pour tous les participants d'un coup.
@@ -1095,8 +1474,7 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
   });
 
   app.post('/invites/:token/join', (c) => {
-    const group = groupByInvite(c.req.param('token'));
-    if (group) joinGroup(group.id, c.get('me').id);
+    joinGroup(groupByInvite(c.req.param('token')).id, c.get('me').id);
     return c.json({ ok: true });
   });
 
@@ -1107,16 +1485,9 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
     await next();
   });
 
-  app.get('/accounts/invite', (c) => c.json({ token: siteInvite() }));
-
-  // Crée le lien sans groupe, ou le remplace : l'ancien ne marche plus.
-  app.post('/accounts/invite', (c) => {
-    run(
-      `INSERT INTO settings (key, value) VALUES ('invite', ?)
-       ON CONFLICT(key) DO UPDATE SET value = excluded.value`, randomToken(16),
-    );
-    return c.json({ ok: true });
-  });
+  /** Des totaux seulement : la personne qui administre ne voit ni les comptes, ni les groupes, ni les listes. */
+  app.get('/accounts/totals', (c) =>
+    c.json(one('SELECT (SELECT COUNT(*) FROM people WHERE email IS NOT NULL) AS accounts, (SELECT COUNT(*) FROM groups) AS groups')));
 
   app.get('/accounts/reports', (c) =>
     c.json(all<{
@@ -1141,41 +1512,57 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
   app.get('/accounts/reports/:id/photo', (c) =>
     sendPhoto(c, one<{ item_id: string }>('SELECT item_id FROM reports WHERE id = ? AND item_id IS NOT NULL', c.req.param('id'))?.item_id ?? ''));
 
-  // Retire l'idée signalée. Seulement par un signalement : on ne parcourt pas les listes des autres.
-  app.post('/accounts/reports/:id/remove-item', (c) => {
-    run(
-      'UPDATE items SET removed_at = ? WHERE removed_at IS NULL AND id = (SELECT item_id FROM reports WHERE id = ?)', Date.now(), c.req.param('id'),
+  const reported = (id: string) => {
+    const report = one<{ item_id: string | null; item: string | null; reason: ReportReason; account: string; email: string | null }>(
+      `SELECT r.item_id, r.item, r.reason, a.id AS account, a.email FROM reports r JOIN people p ON p.id = r.person_id JOIN people a ON a.id = COALESCE(p.managed_by, p.id)
+       WHERE r.id = ? AND r.closed_at IS NULL`, id,
     );
+    if (!report) throw new UserError(404, 'Ce signalement a déjà été traité.');
+    return report;
+  };
+
+  /** Toute décision est expliquée à la personne concernée, avec de quoi la contester. */
+  const explain = (to: string | null, subject: string, what: string, reason: ReportReason) => {
+    if (!to || !mail) return;
+    void mail({
+      to, subject,
+      text: `${what}\n\nMotif : ${REPORT_REASONS[reason]}. C'est contraire aux conditions d'utilisation de Bolduc. La décision a été prise par une personne, après un signalement.\n\nSi tu penses que c'est une erreur, réponds à cet e-mail${contact ? ` ou écris à ${contact.email}` : ''} : ton cas sera réexaminé.`,
+    }).catch((error) => console.error(error));
+  };
+
+  // Seulement par un signalement : on ne parcourt pas les listes ni les comptes des autres.
+  app.post('/accounts/reports/:id/remove-item', (c) => {
+    const { item_id, item, email, reason } = reported(c.req.param('id'));
+    if (item_id && run('UPDATE items SET removed_at = ?, banned = 1 WHERE removed_at IS NULL AND id = ?', Date.now(), item_id)) {
+      explain(email, 'Une idée a été retirée de ta liste Bolduc', `L'idée « ${JSON.parse(item!).title} » a été retirée de ta liste.`, reason);
+    }
     return c.json({ ok: true });
   });
 
-  app.get('/accounts/all', (c) =>
-    c.json(all<{ id: string; name: string; paper: number; is_admin: number; groups: string | null }>(
-      `SELECT p.id, p.name, p.paper, p.is_admin,
-         (SELECT json_group_array(g.name) FROM memberships m JOIN groups g ON g.id = m.group_id WHERE m.person_id = p.id) AS groups
-       FROM people p WHERE p.managed_by IS NULL ORDER BY p.name_key`,
-    ).map((row): Account => ({
-      id: row.id, name: row.name, paper: row.paper, isAdmin: !!row.is_admin, groups: JSON.parse(row.groups ?? '[]'),
-    }))));
-
-  app.post('/accounts/:id/reset', async (c) => {
-    const id = c.req.param('id');
-    const token = randomToken();
-    const tokenHash = await hashToken(token);
-    if (!one('SELECT 1 AS ok FROM people WHERE id = ? AND managed_by IS NULL', id)) throw new UserError(404, "Ce compte n'existe plus.");
-    storage.transactionSync(() => {
-      run('DELETE FROM code_resets WHERE person_id = ? OR expires_at < ?', id, Date.now());
-      run('INSERT INTO code_resets (token_hash, person_id, expires_at) VALUES (?, ?, ?)', tokenHash, id, Date.now() + 7 * DAY);
-    });
-    return c.json({ token });
-  });
-
-  app.delete('/accounts/:id', (c) => {
-    const id = c.req.param('id');
-    if (id === c.get('me').id) throw new UserError(400, 'Tu ne peux pas supprimer ton propre compte administrateur.');
-    deletePerson(id);
+  app.post('/accounts/reports/:id/remove-account', (c) => {
+    const { account, email, reason } = reported(c.req.param('id'));
+    if (account === c.get('me').id) throw new UserError(400, 'Tu ne peux pas supprimer ton propre compte ici.');
+    deletePerson(account);
+    explain(email, 'Ton compte Bolduc a été supprimé', 'Ton compte Bolduc a été supprimé, avec sa liste et ses réservations.', reason);
     return c.json({ ok: true });
   });
+
+  /** Prévient les comptes sans visite depuis presque trois ans, puis efface ceux qui ne reviennent pas. */
+  async function forgetInactive(now: number) {
+    for (const { id } of all<{ id: string }>('SELECT id FROM people WHERE email IS NOT NULL AND is_admin = 0 AND warned_at < ?', now - WARNING_DAYS * DAY)) deletePerson(id);
+    if (!mail) return;
+    const since = now - (INACTIVE_DAYS - WARNING_DAYS) * DAY;
+    for (const { id, email } of all<{ id: string; email: string }>(
+      'SELECT id, email FROM people WHERE email IS NOT NULL AND is_admin = 0 AND warned_at IS NULL AND COALESCE(seen_at, created_at) < ? LIMIT 200', since,
+    )) {
+      const site = one<{ value: string }>("SELECT value FROM settings WHERE key = 'origin'")?.value;
+      const sent = await mail({
+        to: email, subject: 'Ton compte Bolduc sera bientôt effacé',
+        text: `Tu n'as pas ouvert Bolduc depuis presque trois ans. Sans visite de ta part, ton compte et ta liste seront effacés dans ${WARNING_DAYS} jours.\n\nPour les garder, il suffit de te connecter${site ? ` : ${site}/connexion` : '.'}`,
+      }).then(() => true, () => false);
+      if (sent) run('UPDATE people SET warned_at = ? WHERE id = ?', now, id);
+    }
+  }
 
   /** Une fois par jour : prévient deux semaines, puis trois jours avant chaque anniversaire. */
   async function remindBirthdays(now = Date.now()) {
@@ -1219,5 +1606,5 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
     return sent;
   }
 
-  return { app, remindBirthdays };
+  return { app, remindBirthdays, forgetInactive };
 }

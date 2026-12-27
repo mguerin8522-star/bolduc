@@ -48,7 +48,13 @@ function start() {
     received.push({ device: address.split('/').at(-1)!, message: await decrypt(init.body) });
     return new Response(null, { status: 201 });
   }) as unknown as typeof fetch;
-  const { app, remindBirthdays } = createApi(storage, undefined, web);
+  const pins = new Map<string, string>();
+  const letters: { to: string; subject: string; text: string }[] = [];
+  const mail = async (letter: { to: string; subject: string; text: string }) => {
+    letters.push(letter);
+    pins.set(letter.to, letter.subject.slice(0, 7));
+  };
+  const { app, remindBirthdays, forgetInactive } = createApi(storage, { admin: 'marie@exemple.fr', contact: { name: 'Marie', email: 'contact@exemple.fr' }, mail, web });
 
   function device() {
     let cookie = '';
@@ -60,17 +66,23 @@ function start() {
       return (await response.json()) as any;
     };
   }
-  return { device, received, remindBirthdays };
+  async function signUp(name: string) {
+    const [call, email] = [device(), `${name.normalize('NFD').replace(/\W/g, '').toLowerCase()}@exemple.fr`];
+    const { id } = await call('POST', '/signup', { name, email, code: 'sapin-bleu', accepted: true });
+    await call('POST', '/signup/confirm', { id, pin: pins.get(email) });
+    return call;
+  }
+  return { device, received, letters, signUp, remindBirthdays, forgetInactive };
 }
 
 async function family() {
   const server = start();
-  const marie = server.device();
-  await marie('POST', '/setup', { name: 'Marie', code: 'sapin24', groupName: 'Famille' });
+  const marie = await server.signUp('Marie');
+  await marie('POST', '/groups', { name: 'Famille' });
   const { inviteToken, id: group } = (await marie('GET', '/home')).groups[0];
   const join = async (name: string, birthday: string) => {
-    const call = server.device();
-    await call('POST', `/invites/${inviteToken}/register`, { name, code: 'sapin24' });
+    const call = await server.signUp(name);
+    await call('POST', `/invites/${inviteToken}/join`);
     await call('PATCH', '/me', { name, birthday, paper: 0 });
     return call;
   };
@@ -143,4 +155,44 @@ test("ajouter une idée prévient ceux qui l'attendaient, une seule fois", async
     ['marie', 'Paul a ajouté une idée pour Léo', 'Tu attendais des idées : « Puzzle ».', `/listes/${ids.leo}`],
     ['marie', 'Paul a ajouté une idée à sa liste', 'Tu attendais des idées : « Bonnet ».', `/listes/${ids.paul}`],
   ].sort());
+});
+
+test("un signalement prévient aussitôt la personne qui administre, sans dire qui a signalé", async () => {
+  const { marie, join, listen, received, letters } = await family();
+  const [paul, zoe] = [await join('Paul', ''), await join('Zoé', '')];
+  await listen(marie, 'marie', false);
+  letters.length = 0;
+  await zoe('POST', '/reports', { personId: (await paul('GET', '/home')).me.id, reason: 'harcelement', details: 'Détails privés' });
+  for (let i = 0; i < 100 && !(received.length && letters.length); i++) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.deepEqual([received[0].device, received[0].message.title, received[0].message.url], ['marie', 'Un signalement à examiner', '/profil']);
+  assert.deepEqual([letters.length, letters[0].to], [1, 'marie@exemple.fr']);
+  assert.match(letters[0].text, /Harcèlement ou menaces/);
+  assert.equal(/Zoé|Paul|Détails/.test(JSON.stringify([letters, received])), false);
+});
+
+test('le tirage au sort prévient les participants, sans dévoiler le résultat', async () => {
+  const { marie, group, join, listen, received } = await family();
+  const people = [await join('Paul', ''), await join('Zoé', '')];
+  await listen(marie, 'marie');
+  await listen(people[0], 'paul');
+  const ids = await Promise.all([marie, ...people].map(async (call) => (await call('GET', '/home')).me.id));
+  await marie('POST', `/groups/${group}/draw`, { name: 'Noël', people: ids });
+  for (let i = 0; i < 100 && !received.length; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.deepEqual(received.map(({ device, message }) => [device, message.title, message.body]), [['paul', 'Le tirage « Noël » est fait', 'Découvre à qui offrir un cadeau.']]);
+});
+
+test("un compte abandonné est effacé après un e-mail, sauf si la personne revient", async () => {
+  const { signUp, device, letters, forgetInactive } = start();
+  const DAY = 24 * 60 * 60 * 1000;
+  const [marie, paul, zoe] = [await signUp('Marie'), await signUp('Paul'), await signUp('Zoé')];
+  letters.length = 0;
+  await forgetInactive(Date.now() + 1000 * DAY);
+  assert.equal(letters.length, 0);
+  await forgetInactive(Date.now() + 1080 * DAY);
+  await forgetInactive(Date.now() + 1081 * DAY);
+  assert.deepEqual(letters.map((letter) => letter.to).sort(), ['paul@exemple.fr', 'zoe@exemple.fr'], "un seul e-mail chacun, et rien pour l'administration");
+  await device()('POST', '/login', { email: 'paul@exemple.fr', code: 'sapin-bleu' });
+  await forgetInactive(Date.now() + 1111 * DAY);
+  assert.deepEqual([(await marie('GET', '/home')).state, (await paul('GET', '/home')).state, (await zoe('GET', '/home')).state], ['in', 'in', 'out']);
 });
