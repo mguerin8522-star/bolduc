@@ -1,10 +1,10 @@
 /**
  * Une demande qui attend le code reçu par e-mail. Gardée sur l'appareil : le téléphone peut fermer
- * Bolduc pendant qu'on lit ses e-mails, et il faut pouvoir taper le code en revenant.
+ * Chut Cadeau pendant qu'on lit ses e-mails, et il faut pouvoir taper le code en revenant.
  */
 export type Waiting = { kind: 'inscription' | 'oubli'; id: string; email: string; until: number };
 
-const KEY = 'bolduc:code-attendu';
+const KEY = 'chutcadeau:code-attendu';
 const MINUTES = 30;
 let memory: Waiting | null = null;
 

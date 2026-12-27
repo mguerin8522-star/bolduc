@@ -16,7 +16,7 @@ import { type PushDevice, type PushKeys, type PushMessage, createPushKeys, sendP
 import { DECOY_HASH, createPin, hashCode, hashToken, randomToken, verifyCode } from './security.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
-const COOKIE = 'bolduc_session';
+const COOKIE = 'chutcadeau_session';
 /** On ne redemande pas des idées à la même personne plus souvent. */
 const ASK_EVERY = 7 * DAY;
 const MAX_DEVICES = 8;
@@ -84,7 +84,7 @@ const toItem = (row: ItemRow): Item => ({
 export type Options = {
   /** L'adresse du compte qui administre. */
   admin?: string;
-  /** Qui est responsable de Bolduc. Sans contact ou sans envoi d'e-mails, les inscriptions sont fermées. */
+  /** Qui est responsable de Chut Cadeau. Sans contact ou sans envoi d'e-mails, les inscriptions sont fermées. */
   contact?: { name: string; email: string } | null;
   mail?: SendMail;
   /** L'accès à internet, remplacé dans les tests. */
@@ -148,7 +148,7 @@ export function createApi(storage: DurableObjectStorage, { admin, contact = null
     const ip = c.req.header('cf-connecting-ip') ?? 'local';
     return ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip;
   };
-  /** L'adresse de Bolduc, à écrire dans un e-mail. Toujours sécurisée, sauf sur la machine de développement. */
+  /** L'adresse de Chut Cadeau, à écrire dans un e-mail. Toujours sécurisée, sauf sur la machine de développement. */
   const siteOf = (c: Ctx) => {
     const { origin, hostname } = new URL(c.req.url);
     return hostname === 'localhost' ? origin : origin.replace('http:', 'https:');
@@ -542,9 +542,9 @@ export function createApi(storage: DurableObjectStorage, { admin, contact = null
 
   const spaced = (pin: string) => `${pin.slice(0, 3)} ${pin.slice(3)}`;
   const LETTERS = {
-    inscription: { subject: (pin: string) => `${pin} est ton code pour ouvrir ton compte Bolduc`, why: "Voici le code pour ouvrir ton compte Bolduc :", else: "Si tu n'as rien demandé, ignore cet e-mail : aucun compte ne sera créé." },
-    oubli: { subject: (pin: string) => `${pin} est ton code pour changer de mot de passe`, why: 'Voici le code pour choisir un nouveau mot de passe Bolduc :', else: "Si tu n'as rien demandé, ignore cet e-mail : ton mot de passe ne change pas." },
-    adresse: { subject: (pin: string) => `${pin} est ton code pour confirmer cette adresse`, why: 'Voici le code pour utiliser cette adresse avec ton compte Bolduc :', else: "Si tu n'as rien demandé, ignore cet e-mail : rien ne changera." },
+    inscription: { subject: (pin: string) => `${pin} est ton code pour ouvrir ton compte Chut Cadeau`, why: "Voici le code pour ouvrir ton compte Chut Cadeau :", else: "Si tu n'as rien demandé, ignore cet e-mail : aucun compte ne sera créé." },
+    oubli: { subject: (pin: string) => `${pin} est ton code pour changer de mot de passe`, why: 'Voici le code pour choisir un nouveau mot de passe Chut Cadeau :', else: "Si tu n'as rien demandé, ignore cet e-mail : ton mot de passe ne change pas." },
+    adresse: { subject: (pin: string) => `${pin} est ton code pour confirmer cette adresse`, why: 'Voici le code pour utiliser cette adresse avec ton compte Chut Cadeau :', else: "Si tu n'as rien demandé, ignore cet e-mail : rien ne changera." },
   };
 
   /** Limite ce qui part vers une même adresse, pour que personne ne serve à inonder la boîte de quelqu'un. */
@@ -554,7 +554,7 @@ export function createApi(storage: DurableObjectStorage, { admin, contact = null
     const message = 'Beaucoup d\'e-mails sont déjà partis vers cette adresse. Regarde dans les indésirables, ou réessaie plus tard.';
     throttle(`courrier:${email}`, 4, { message });
     throttle(`courrier-jour:${email}`, 12, { minutes: 24 * 60, message });
-    throttle('courrier-total', 500, { message: 'Bolduc reçoit beaucoup de demandes en ce moment. Réessaie dans un quart d\'heure.' });
+    throttle('courrier-total', 500, { message: 'Chut Cadeau reçoit beaucoup de demandes en ce moment. Réessaie dans un quart d\'heure.' });
   }
 
   /** Enregistre la demande et envoie le code. Renvoie l'identifiant que l'appareil redonnera avec le code. */
@@ -572,10 +572,10 @@ export function createApi(storage: DurableObjectStorage, { admin, contact = null
     const origin = siteOf(c);
     const sent = !dead ? mail!({
       to: email, subject: letter.subject(spaced(pin)),
-      text: `${letter.why}\n\n${spaced(pin)}\n\nIl est valable ${PIN_MINUTES} minutes. Ne le donne à personne, même à quelqu'un qui dit venir de Bolduc.\n\n${letter.else}`,
+      text: `${letter.why}\n\n${spaced(pin)}\n\nIl est valable ${PIN_MINUTES} minutes. Ne le donne à personne, même à quelqu'un qui dit venir de Chut Cadeau.\n\n${letter.else}`,
     }) : kind !== 'oubli' ? mail!({
-      to: email, subject: 'Tu as déjà un compte Bolduc',
-      text: `Quelqu'un, sans doute toi, vient d'indiquer cette adresse sur Bolduc. Elle est déjà utilisée par un compte.\n\nPour te connecter : ${origin}/connexion\nMot de passe oublié : ${origin}/mot-de-passe\n\nSi ce n'était pas toi, ignore cet e-mail : rien n'a changé.`,
+      to: email, subject: 'Tu as déjà un compte Chut Cadeau',
+      text: `Quelqu'un, sans doute toi, vient d'indiquer cette adresse sur Chut Cadeau. Elle est déjà utilisée par un compte.\n\nPour te connecter : ${origin}/connexion\nMot de passe oublié : ${origin}/mot-de-passe\n\nSi ce n'était pas toi, ignore cet e-mail : rien n'a changé.`,
     }) : Promise.resolve();
     // Pour un mot de passe oublié, on n'attend pas : la durée dirait si un compte existe.
     if (kind === 'oubli') void sent.catch((error) => console.error(error));
@@ -827,8 +827,8 @@ export function createApi(storage: DurableObjectStorage, { admin, contact = null
     // L'ancienne adresse l'apprend, au cas où quelqu'un d'autre aurait fait le changement.
     if (me.email) {
       void mail!({
-        to: me.email, subject: 'Ton compte Bolduc a changé d\'adresse',
-        text: `Ton compte Bolduc utilise maintenant une autre adresse e-mail.\n\nSi ce n'était pas toi, réponds vite à cet e-mail, ou écris à ${contact!.email}.`,
+        to: me.email, subject: 'Ton compte Chut Cadeau a changé d\'adresse',
+        text: `Ton compte Chut Cadeau utilise maintenant une autre adresse e-mail.\n\nSi ce n'était pas toi, réponds vite à cet e-mail, ou écris à ${contact!.email}.`,
       }).catch((error) => console.error(error));
     }
     return c.json({ ok: true });
@@ -840,7 +840,7 @@ export function createApi(storage: DurableObjectStorage, { admin, contact = null
     throttle(`code:${me.id}`, 8);
     if (!(await matchesCode(me, code))) throw new UserError(400, 'Ce mot de passe est incorrect.');
     if (me.is_admin && one('SELECT 1 AS ok FROM people WHERE id <> ? AND email IS NOT NULL LIMIT 1', me.id)) {
-      throw new UserError(400, "Tu administres Bolduc : ton compte ne peut pas être supprimé tant que d'autres personnes l'utilisent.");
+      throw new UserError(400, "Tu administres Chut Cadeau : ton compte ne peut pas être supprimé tant que d'autres personnes l'utilisent.");
     }
     deletePerson(me.id);
     deleteCookie(c, COOKIE, { path: '/' });
@@ -1304,14 +1304,14 @@ export function createApi(storage: DurableObjectStorage, { admin, contact = null
     return c.json({ ok: true }, 201);
   });
 
-  /** Un signalement n'attend pas que la personne qui administre pense à ouvrir Bolduc. Sans prénom : une boîte mail se partage parfois. */
+  /** Un signalement n'attend pas que la personne qui administre pense à ouvrir Chut Cadeau. Sans prénom : une boîte mail se partage parfois. */
   function alertAdmin(reason: string, origin: string) {
     const push = all<{ id: string }>('SELECT id FROM people WHERE is_admin = 1').map(({ id }) => notifyPerson(id, {
       title: 'Un signalement à examiner', body: reason, url: '/profil', tag: 'signalement',
     }, origin));
     const letter = adminEmail && mail ? [mail({
-      to: adminEmail, subject: 'Bolduc : un signalement à examiner',
-      text: `Quelqu'un vient de signaler un problème sur Bolduc.\n\nMotif : ${reason}\n\nPour l'examiner : ${origin}/profil`,
+      to: adminEmail, subject: 'Chut Cadeau : un signalement à examiner',
+      text: `Quelqu'un vient de signaler un problème sur Chut Cadeau.\n\nMotif : ${reason}\n\nPour l'examiner : ${origin}/profil`,
     })] : [];
     void Promise.all([...push, ...letter]).catch((error) => console.error(error));
   }
@@ -1526,7 +1526,7 @@ export function createApi(storage: DurableObjectStorage, { admin, contact = null
     if (!to || !mail) return;
     void mail({
       to, subject,
-      text: `${what}\n\nMotif : ${REPORT_REASONS[reason]}. C'est contraire aux conditions d'utilisation de Bolduc. La décision a été prise par une personne, après un signalement.\n\nSi tu penses que c'est une erreur, réponds à cet e-mail${contact ? ` ou écris à ${contact.email}` : ''} : ton cas sera réexaminé.`,
+      text: `${what}\n\nMotif : ${REPORT_REASONS[reason]}. C'est contraire aux conditions d'utilisation de Chut Cadeau. La décision a été prise par une personne, après un signalement.\n\nSi tu penses que c'est une erreur, réponds à cet e-mail${contact ? ` ou écris à ${contact.email}` : ''} : ton cas sera réexaminé.`,
     }).catch((error) => console.error(error));
   };
 
@@ -1534,7 +1534,7 @@ export function createApi(storage: DurableObjectStorage, { admin, contact = null
   app.post('/accounts/reports/:id/remove-item', (c) => {
     const { item_id, item, email, reason } = reported(c.req.param('id'));
     if (item_id && run('UPDATE items SET removed_at = ?, banned = 1 WHERE removed_at IS NULL AND id = ?', Date.now(), item_id)) {
-      explain(email, 'Une idée a été retirée de ta liste Bolduc', `L'idée « ${JSON.parse(item!).title} » a été retirée de ta liste.`, reason);
+      explain(email, 'Une idée a été retirée de ta liste Chut Cadeau', `L'idée « ${JSON.parse(item!).title} » a été retirée de ta liste.`, reason);
     }
     return c.json({ ok: true });
   });
@@ -1543,7 +1543,7 @@ export function createApi(storage: DurableObjectStorage, { admin, contact = null
     const { account, email, reason } = reported(c.req.param('id'));
     if (account === c.get('me').id) throw new UserError(400, 'Tu ne peux pas supprimer ton propre compte ici.');
     deletePerson(account);
-    explain(email, 'Ton compte Bolduc a été supprimé', 'Ton compte Bolduc a été supprimé, avec sa liste et ses réservations.', reason);
+    explain(email, 'Ton compte Chut Cadeau a été supprimé', 'Ton compte Chut Cadeau a été supprimé, avec sa liste et ses réservations.', reason);
     return c.json({ ok: true });
   });
 
@@ -1557,8 +1557,8 @@ export function createApi(storage: DurableObjectStorage, { admin, contact = null
     )) {
       const site = one<{ value: string }>("SELECT value FROM settings WHERE key = 'origin'")?.value;
       const sent = await mail({
-        to: email, subject: 'Ton compte Bolduc sera bientôt effacé',
-        text: `Tu n'as pas ouvert Bolduc depuis presque trois ans. Sans visite de ta part, ton compte et ta liste seront effacés dans ${WARNING_DAYS} jours.\n\nPour les garder, il suffit de te connecter${site ? ` : ${site}/connexion` : '.'}`,
+        to: email, subject: 'Ton compte Chut Cadeau sera bientôt effacé',
+        text: `Tu n'as pas ouvert Chut Cadeau depuis presque trois ans. Sans visite de ta part, ton compte et ta liste seront effacés dans ${WARNING_DAYS} jours.\n\nPour les garder, il suffit de te connecter${site ? ` : ${site}/connexion` : '.'}`,
       }).then(() => true, () => false);
       if (sent) run('UPDATE people SET warned_at = ? WHERE id = ?', now, id);
     }

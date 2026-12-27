@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   // Version publique, à part de la version familiale (« bolduc ») : son propre nom, donc ses propres données.
-  "name": "bolduc-public",
+  "name": "chut-cadeau",
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,

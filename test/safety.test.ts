@@ -137,6 +137,6 @@ test("l'administration peut fermer un compte signalé, et lui seul", async () =>
   assert.equal((await marie.post(`/accounts/reports/inconnu/remove-account`)).status, 404);
   assert.equal((await marie.post(`/accounts/reports/${report.id}/remove-account`)).status, 200);
   assert.equal((await max.home()).state, 'out');
-  assert.match((await app.mailTo('max@exemple.fr', (mail) => /compte Bolduc a été supprimé/.test(mail.subject))).text, /après un signalement/);
+  assert.match((await app.mailTo('max@exemple.fr', (mail) => /compte Chut Cadeau a été supprimé/.test(mail.subject))).text, /après un signalement/);
   assert.equal((await eva.home()).state, 'in');
 });

@@ -149,7 +149,7 @@ export type Gift = Item & {
 /** Une invitation vaut pour un groupe, ou pour l'application seule : `id` et `groupName` sont alors null. */
 export type Invite = { id: string; groupName: string; ownerName: string };
 
-/** `open` : les inscriptions sont ouvertes. `contact` : qui est responsable de Bolduc. */
+/** `open` : les inscriptions sont ouvertes. `contact` : qui est responsable de Chut Cadeau. */
 export type About = { open: boolean; contact: { name: string; email: string } | null };
 
 /** Une liste ouverte par son lien, sans compte. Ne dit rien de ce qui est réservé. */

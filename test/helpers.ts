@@ -2,7 +2,7 @@ import { type AddressInfo } from 'node:net';
 import { createServer } from 'node:http';
 import { createTestHarness, experimental_readRawConfig as readConfig } from 'wrangler';
 
-const ORIGIN = 'https://bolduc.test';
+const ORIGIN = 'https://chutcadeau.test';
 
 export const CODE = 'sapin-bleu';
 export const emailOf = (name: string) => `${name.normalize('NFD').replace(/[^\w]/g, '').toLowerCase()}@exemple.fr`;

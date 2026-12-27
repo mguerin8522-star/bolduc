@@ -2,7 +2,7 @@
  * Dernière version connue des listes, gardée sur l'appareil pour les consulter sans réseau.
  * Change le numéro quand la forme des données change : les anciennes copies seront oubliées.
  */
-const PREFIX = 'bolduc:copie:';
+const PREFIX = 'chutcadeau:copie:';
 const CURRENT = `${PREFIX}6:`;
 
 /** Uniquement les listes : ni liens d'invitation à part, ni comptes. */

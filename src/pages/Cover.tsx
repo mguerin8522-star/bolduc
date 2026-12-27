@@ -9,7 +9,7 @@ export function Cover({ title, paper = 0, children }: { title: string; paper?: n
   return (
     <main className={`cover paper paper-${paper}`}>
       <div className="card">
-        <p className="brand"><Link to="/">Bolduc</Link></p>
+        <p className="brand"><Link to="/">Chut Cadeau</Link></p>
         <h1>{title}</h1>
         {children}
         <LegalLinks />

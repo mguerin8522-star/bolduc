@@ -46,7 +46,7 @@ test('deux personnes peuvent porter le même prénom, pas la même adresse', asy
   const reply = await app.device().post('/signup', { name: 'Paul', email: ' PAUL@exemple.fr ', code: CODE, accepted: true });
   assert.deepEqual([reply.status, Object.keys(reply.body)], [200, ['id']]);
   const letter = await app.mailTo('paul@exemple.fr', (mail) => /déjà un compte/.test(mail.subject));
-  assert.match(letter.text, /https:\/\/bolduc\.test\/mot-de-passe/);
+  assert.match(letter.text, /https:\/\/chutcadeau\.test\/mot-de-passe/);
   for (const pin of ['', '000000']) assert.equal((await app.device().post('/signup/confirm', { id: reply.body.id, pin })).status, 400);
 });
 

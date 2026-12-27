@@ -8,7 +8,7 @@ export const BIRTHDAY_QUESTION = "C'est quand, ton anniversaire\u00a0?";
 export const BIRTHDAY_REASON = "Tes proches le verront et pourront s'y prendre à temps. Seulement le jour et le mois, jamais l'année.";
 
 /** Posée une seule fois : qui la passe n'est plus relancé, et peut répondre dans son profil. */
-const nameOf = (me: Me) => `bolduc:anniversaire-passe:${me.id}`;
+const nameOf = (me: Me) => `chutcadeau:anniversaire-passe:${me.id}`;
 function wasPassed(me: Me) {
   try { return localStorage.getItem(nameOf(me)) === '1'; } catch { return false; }
 }

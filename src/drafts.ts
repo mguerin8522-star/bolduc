@@ -8,7 +8,7 @@ export type Draft = {
   photo?: string | null;
 };
 
-const KEY = 'bolduc:brouillons';
+const KEY = 'chutcadeau:brouillons';
 /** Double en mémoire : la navigation privée peut refuser le stockage. */
 let kept: Record<string, Draft> = {};
 try { kept = JSON.parse(localStorage.getItem(KEY) ?? '{}') ?? {}; } catch { /* Illisible : on repart de rien. */ }

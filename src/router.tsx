@@ -1,6 +1,6 @@
 import { type AnchorHTMLAttributes, type MouseEvent, useSyncExternalStore } from 'react';
 
-const CHANGE = 'bolduc:navigation';
+const CHANGE = 'chutcadeau:navigation';
 
 export function navigate(to: string, { replace = false } = {}) {
   if (replace) history.replaceState(null, '', to);

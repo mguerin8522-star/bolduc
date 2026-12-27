@@ -14,7 +14,7 @@ export function SharedPage({ token }: { token: string }) {
   useTitle(list ? `Liste de ${list.name}` : 'Liste de cadeaux');
   return (
     <main className="legal shared">
-      <p className="brand"><Link to="/">Bolduc</Link></p>
+      <p className="brand"><Link to="/">Chut Cadeau</Link></p>
       {list && error?.status !== 404 ? <Opened token={token} list={list} /> : <><h1>Liste de cadeaux</h1><Pending error={error} /></>}
       <LegalLinks />
       <Toaster />
@@ -131,6 +131,6 @@ function Free({ token, list, items }: { token: string; list: SharedList; items: 
 function Contact({ name }: { name: string }) {
   const { data: about } = useApi<About>('/about');
   if (!about?.contact) return null;
-  const mail = `mailto:${about.contact.email}?subject=${encodeURIComponent('Signaler une liste Bolduc')}&body=${encodeURIComponent(`Liste de ${name} : ${location.href}\n\nCe qui pose problème : `)}`;
+  const mail = `mailto:${about.contact.email}?subject=${encodeURIComponent('Signaler une liste Chut Cadeau')}&body=${encodeURIComponent(`Liste de ${name} : ${location.href}\n\nCe qui pose problème : `)}`;
   return <a href={mail} className="hint discreet">Signaler cette liste</a>;
 }

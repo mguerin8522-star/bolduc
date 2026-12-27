@@ -42,7 +42,7 @@ export function Profile({ session: { me } }: { session: Session }) {
 
       <section>
         <button type="button" className="plain" onClick={() => void post('/logout').then(async () => { await forgetDevice(); await forget(); navigate('/'); }, (failure: Error) => notify(failure.message))}>Se déconnecter</button>
-        <Link to="/decouvrir" className="discover-link">Comment marche Bolduc ?</Link>
+        <Link to="/decouvrir" className="discover-link">Comment marche Chut Cadeau ?</Link>
         <LegalLinks />
       </section>
     </>
@@ -118,5 +118,5 @@ function ChangeEmail({ email }: { email: string }) {
 /** Pour la personne qui administre : des totaux, et jamais les comptes eux-mêmes. */
 function Totals() {
   const { data } = useApi<{ accounts: number; groups: number }>('/accounts/totals');
-  return <p className="hint">Tu administres Bolduc : {data ? `${plural(data.accounts, 'compte')}, ${plural(data.groups, 'groupe')}` : '…'}. Tu ne vois que les signalements, pas les listes ni les comptes.</p>;
+  return <p className="hint">Tu administres Chut Cadeau : {data ? `${plural(data.accounts, 'compte')}, ${plural(data.groups, 'groupe')}` : '…'}. Tu ne vois que les signalements, pas les listes ni les comptes.</p>;
 }

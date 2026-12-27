@@ -5,7 +5,7 @@ import type { Preview } from '../shared/types.ts';
  * dans ce cas on se contente du nom écrit dans l'adresse, et la personne complète à la main.
  */
 const NOTHING: Preview = { title: null, price: null, image: null };
-const AGENT = 'Mozilla/5.0 (compatible; Bolduc/1.0; link preview)';
+const AGENT = 'Mozilla/5.0 (compatible; ChutCadeau/1.0; link preview)';
 const PAGE_BYTES = 2_000_000;
 const IMAGE_BYTES = 5_000_000;
 

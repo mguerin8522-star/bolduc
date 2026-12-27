@@ -20,7 +20,7 @@ export function Invitation({ token, home }: { token: string; home: Home }) {
       </Cover>
     );
   }
-  const title = `Rejoins «\u00a0${invite.groupName}\u00a0» sur Bolduc`;
+  const title = `Rejoins «\u00a0${invite.groupName}\u00a0» sur Chut Cadeau`;
 
   if (home.state === 'in') {
     const member = home.groups.some((group) => group.id === invite.id);

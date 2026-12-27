@@ -88,8 +88,8 @@ function AskIdeas({ person: { id, name: listName, managedBy, items, askedAt, ans
   const [shown, setShown] = useState(false);
   const empty = !items.length;
   const message = managedBy
-    ? `Coucou ${name} ! Note des idées de cadeaux pour ${listName} sur Bolduc, ça nous aidera. ${location.origin}/listes/${id}`
-    : `Coucou ${name} ! Note tes idées de cadeaux sur Bolduc, ça nous aidera à te faire plaisir. ${location.origin}`;
+    ? `Coucou ${name} ! Note des idées de cadeaux pour ${listName} sur Chut Cadeau, ça nous aidera. ${location.origin}/listes/${id}`
+    : `Coucou ${name} ! Note tes idées de cadeaux sur Chut Cadeau, ça nous aidera à te faire plaisir. ${location.origin}`;
 
   const ask = () => run(async () => setNotified((await post<{ notified: boolean }>(`/people/${id}/ask`)).notified));
   async function write() {
@@ -108,7 +108,7 @@ function AskIdeas({ person: { id, name: listName, managedBy, items, askedAt, ans
   const outcome = answered && askedAt ? `Tu as demandé des idées à ${name} ${formatDay(askedAt)}. Une réponse est arrivée depuis.`
     : notified === undefined ? `Tu as demandé des idées à ${name} ${askedAt && formatDay(askedAt)}.`
     : notified ? `C'est demandé : une notification vient de partir vers ${name}.`
-    : `C'est demandé : ${name} le verra en ouvrant Bolduc. Aucune notification n'a pu partir, un message peut aider.`;
+    : `C'est demandé : ${name} le verra en ouvrant Chut Cadeau. Aucune notification n'a pu partir, un message peut aider.`;
   return (
     <section className="ask">
       {empty && !askedAt && <p className="empty">Pas encore d'idée dans la liste de {listName}.</p>}

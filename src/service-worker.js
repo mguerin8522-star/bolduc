@@ -2,7 +2,7 @@
  * Garde l'application sur l'appareil pour qu'elle s'ouvre sans réseau, et reçoit les notifications. Les listes, elles,
  * sont gardées par src/copies.ts. vite.config.ts y inscrit la version et la liste des fichiers.
  */
-const CACHE = 'bolduc-__VERSION__';
+const CACHE = 'chutcadeau-__VERSION__';
 const FILES = __FILES__;
 
 async function prepare() {
@@ -23,7 +23,7 @@ async function prepare() {
 self.addEventListener('install', (event) => event.waitUntil(prepare().then(() => self.skipWaiting())));
 
 self.addEventListener('activate', (event) => event.waitUntil((async () => {
-  for (const name of await caches.keys()) if (name.startsWith('bolduc-') && name !== CACHE) await caches.delete(name);
+  for (const name of await caches.keys()) if (name.startsWith('chutcadeau-') && name !== CACHE) await caches.delete(name);
   await self.clients.claim();
 })()));
 
@@ -56,7 +56,7 @@ self.addEventListener('fetch', (event) => {
 self.addEventListener('push', (event) => {
   const message = event.data?.json() ?? {};
   event.waitUntil((async () => {
-    await self.registration.showNotification(message.title ?? 'Bolduc', {
+    await self.registration.showNotification(message.title ?? 'Chut Cadeau', {
       body: message.body, icon: '/icone-192.png', tag: message.tag, lang: 'fr', data: { url: message.url ?? '/' },
     });
     // Une page déjà ouverte se met à jour toute seule.

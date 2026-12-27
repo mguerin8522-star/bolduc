@@ -1,8 +1,8 @@
-# Bolduc, version publique
+# Chut Cadeau, version publique
 
 Des listes de cadeaux entre proches, ouvertes à tout le monde. Chacun note ses envies, les autres se répartissent les cadeaux en secret.
 
-> Cette branche (`public`) est **à part** de la version familiale (`main`) : autre nom, autre adresse, autres données. Rien de ce qui se passe ici ne touche le site familial, et `scripts/garde.mjs` empêche de les confondre.
+> Cette branche (`public`) est **à part** de la version familiale, « Bolduc » (`main`) : autre nom, autre adresse, autres données. Rien de ce qui se passe ici ne touche le site familial, et `scripts/garde.mjs` empêche de les confondre.
 
 - Une idée : un nom, et si on veut un lien vers le produit, une photo, un prix et des précisions. Quand on colle un lien, le nom, le prix et la photo se remplissent si la boutique le permet.
 - Le **cœur** signale ses coups de cœur. Les listes se trient par coup de cœur, date ou prix.
@@ -26,7 +26,7 @@ Tant que les réglages de l'étape 5 sont vides, la page d'accueil s'affiche mai
 1. **Un nom de domaine**, ajouté à Cloudflare.
 2. **L'offre payante de Cloudflare** (Workers Paid) : elle permet d'envoyer des e-mails à tout le monde et de protéger les mots de passe comme il faut.
 3. **L'envoi d'e-mails** : dans Cloudflare, active le service d'envoi pour ce domaine.
-4. **Une application à part** : dans **Workers & Pages**, crée une application à partir de ce dépôt, nommée `bolduc-public`, avec `public` comme branche de production. Relie-lui le domaine.
+4. **Une application à part** : dans **Workers & Pages**, crée une application à partir de ce dépôt, nommée `chut-cadeau`, avec `public` comme branche de production. Relie-lui le domaine.
 5. **Les réglages**, dans `wrangler.jsonc` : `CONTACT_NAME` et `CONTACT_EMAIL` (affichés dans les textes légaux) et `MAIL_FROM` (l'adresse qui envoie, par exemple `bonjour@ton-domaine.fr`).
 6. **Le compte qui administre** : ajoute un *secret* `ADMIN_EMAIL` dans Cloudflare avec ton adresse, puis inscris-toi avec elle. Sans lui, c'est `CONTACT_EMAIL`.
 7. **Les textes légaux**, dans `src/pages/Legal.tsx` : les faire relire par un juriste, puis passer `DRAFT` à `false`.
@@ -66,4 +66,4 @@ npm run check    # vérification des types
 Pour s'inscrire en local, il faut une fausse boîte aux lettres : ajoute `--var MAIL_TEST_URL:http://127.0.0.1:9988/ --var CONTACT_NAME:Essai --var CONTACT_EMAIL:essai@exemple.fr` à `npm run dev --`, et lance un petit serveur sur ce port : il recevra les e-mails au lieu de vraies adresses.
 
 Pour changer la base, ajoute une étape à la fin de `MIGRATIONS` dans `worker/schema.ts`.
-Pour changer le nom, cherche « Bolduc » dans `index.html`, `public/manifest.webmanifest` et `src/`.
+Pour changer le nom, cherche « Chut Cadeau » dans `index.html`, `public/manifest.webmanifest`, `src/` et `worker/`.

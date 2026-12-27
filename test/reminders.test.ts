@@ -59,7 +59,7 @@ function start() {
   function device() {
     let cookie = '';
     return async (method: string, path: string, body?: unknown) => {
-      const response = await app.request(`https://bolduc.test/api${path}`, {
+      const response = await app.request(`https://chutcadeau.test/api${path}`, {
         method, headers: { cookie, 'content-type': 'application/json' }, body: method === 'GET' ? undefined : JSON.stringify(body ?? {}),
       });
       cookie = response.headers.get('set-cookie')?.split(';')[0] ?? cookie;

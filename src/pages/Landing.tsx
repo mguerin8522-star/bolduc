@@ -9,13 +9,13 @@ const QUESTIONS: [string, string][] = [
   ["Est-ce que je peux voir qui m'offre quoi ?", "Non, et c'est tout l'intérêt. Les réservations s'affichent chez les autres, jamais sur ta propre liste, ni dans les notifications."],
   ["Mes grands-parents doivent-ils créer un compte ?", "Non. Envoie-leur le lien de ta liste : ils voient tes idées et réservent un cadeau en donnant juste leur prénom."],
   ['Et pour les enfants ?', "Un parent tient leur liste à leur place, sans leur créer de compte. Il choisit qui la voit."],
-  ['Combien ça coûte ?', "Rien. Bolduc n'a ni publicité ni abonnement, et ne touche rien sur ce que tu achètes. Les achats se font où tu veux."],
+  ['Combien ça coûte ?', "Rien. Chut Cadeau n'a ni publicité ni abonnement, et ne touche rien sur ce que tu achètes. Les achats se font où tu veux."],
   ['Que deviennent mes informations ?', "Elles servent à faire marcher l'application, c'est tout. Elles ne sont ni vendues ni louées, et tu peux supprimer ton compte à tout moment."],
 ];
 
 /** Ce que voit quelqu'un qui arrive sans compte. */
 export function Landing() {
-  useTitle('Bolduc');
+  useTitle('Chut Cadeau');
   const { data: about } = useApi<About>('/about');
   const join = about?.open === false
     ? <p className="notice">Les inscriptions ouvriront bientôt.</p>
@@ -23,7 +23,7 @@ export function Landing() {
   return (
     <div className="landing">
       <header>
-        <p className="brand">Bolduc</p>
+        <p className="brand">Chut Cadeau</p>
         <Link to="/connexion">Me connecter</Link>
       </header>
       <main>

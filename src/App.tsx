@@ -69,7 +69,7 @@ function Offline() {
   const since = useLateSince();
   return (
     <div role="status" className="offline">
-      {since !== null && <p className="notice">Pas de réseau, ou très lent. Voici ce que Bolduc savait {formatMoment(since)} : les réservations ont pu changer depuis.</p>}
+      {since !== null && <p className="notice">Pas de réseau, ou très lent. Voici ce que Chut Cadeau savait {formatMoment(since)} : les réservations ont pu changer depuis.</p>}
     </div>
   );
 }
@@ -97,7 +97,7 @@ function Navigation({ session }: { session: Session }) {
   const [, page] = usePath().split('/');
   return (
     <nav className="navigation" aria-label="Navigation principale">
-      <p className="brand">Bolduc</p>
+      <p className="brand">Chut Cadeau</p>
       <div className="tabs">
         <Tab to="/" icon="list" alerts={session.asks.length} about="en attente de tes idées">Ma liste</Tab>
         <span className="mobile-only"><Tab to="/listes" icon="people" also={page === 'listes' || page === 'groupes'}

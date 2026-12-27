@@ -108,7 +108,7 @@ function Switch({ children, action, primary }: { children: string; action: () =>
   );
 }
 
-const DISMISSED = 'bolduc:notifications-masquees';
+const DISMISSED = 'chutcadeau:notifications-masquees';
 function wasDismissed() {
   try { return localStorage.getItem(DISMISSED) === '1'; } catch { return false; }
 }
@@ -156,8 +156,8 @@ export function NotificationsSection({ me }: { me: Session['me'] }) {
       <h2>Notifications</h2>
       {current === 'actif' && <><p>Cet appareil te prévient quand un proche te demande des idées, ou répond à ta demande.</p><RemindersSwitch on={me.reminders} /><Switch action={disable}>Désactiver sur cet appareil</Switch></>}
       {current === 'inactif' && <><p>Sois prévenu sur cet appareil quand un proche te demande des idées ou répond à ta demande, et avant chaque anniversaire.</p><Switch action={enable}>Activer les notifications</Switch></>}
-      {current === 'refusé' && <p>Les notifications de Bolduc sont bloquées sur cet appareil. Pour les recevoir, autorise-les dans les réglages du navigateur ou du téléphone, puis rouvre Bolduc.</p>}
-      {current === 'ailleurs' && <p>Sur iPhone et iPad, elles ne marchent que depuis l'écran d'accueil : installe Bolduc comme indiqué ci-dessus, ouvre-le par son icône, puis reviens ici.</p>}
+      {current === 'refusé' && <p>Les notifications de Chut Cadeau sont bloquées sur cet appareil. Pour les recevoir, autorise-les dans les réglages du navigateur ou du téléphone, puis rouvre Chut Cadeau.</p>}
+      {current === 'ailleurs' && <p>Sur iPhone et iPad, elles ne marchent que depuis l'écran d'accueil : installe Chut Cadeau comme indiqué ci-dessus, ouvre-le par son icône, puis reviens ici.</p>}
       {current === 'impossible' && <p>Ce navigateur ne permet pas de recevoir les notifications.</p>}
     </section>
   );

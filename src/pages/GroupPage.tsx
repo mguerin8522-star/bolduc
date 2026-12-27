@@ -30,7 +30,7 @@ export function GroupPage({ session, id }: { session: Session; id: string }) {
         {group.inviteToken ? (
           <>
             <p>Envoie ce lien à tes proches. Toute personne qui l'a peut rejoindre le groupe et voir les listes.</p>
-            <ShareLink url={`${location.origin}/invitation/${group.inviteToken}`} message={`Rejoins « ${group.name} » sur Bolduc, nos listes de cadeaux.`} />
+            <ShareLink url={`${location.origin}/invitation/${group.inviteToken}`} message={`Rejoins « ${group.name} » sur Chut Cadeau, nos listes de cadeaux.`} />
             {isOwner && (
               <ConfirmButton label="Changer le lien" title="Changer le lien d'invitation ?" confirm="Changer le lien"
                 action={async () => { await post(`/groups/${id}/invite`); await refresh(); }}>

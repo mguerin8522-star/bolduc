@@ -13,7 +13,7 @@ const EmailField = ({ hint, value }: { hint?: string; value?: string }) => (
     hint={hint} defaultValue={value} />
 );
 
-/** Où aller ensuite : une adresse de Bolduc seulement, jamais un autre site. */
+/** Où aller ensuite : une adresse de Chut Cadeau seulement, jamais un autre site. */
 export function nextPage(fallback = '/') {
   const next = new URLSearchParams(location.search).get('suite') ?? '';
   return /^\/(?!\/)[\w/-]+$/.test(next) ? next : fallback;

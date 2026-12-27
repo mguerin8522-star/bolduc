@@ -99,7 +99,7 @@ export function Pending({ error }: { error?: ApiFailure }) {
 
 export function useTitle(title: string) {
   useEffect(() => {
-    document.title = title === 'Bolduc' ? 'Bolduc, listes de cadeaux entre proches' : `${title} · Bolduc`;
+    document.title = title === 'Chut Cadeau' ? 'Chut Cadeau, listes de cadeaux entre proches' : `${title} · Chut Cadeau`;
   }, [title]);
 }
 

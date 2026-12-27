@@ -8,7 +8,7 @@ export type Env = {
   EMAIL?: Parameters<typeof createMailer>[0];
   /** L'adresse qui envoie les e-mails, sur un domaine à soi. */
   MAIL_FROM?: string;
-  /** Qui est responsable de Bolduc : affiché dans les textes légaux. */
+  /** Qui est responsable de Chut Cadeau : affiché dans les textes légaux. */
   CONTACT_NAME?: string;
   CONTACT_EMAIL?: string;
   /** Le compte ouvert avec cette adresse reçoit les signalements. Sans elle, c'est CONTACT_EMAIL. */
