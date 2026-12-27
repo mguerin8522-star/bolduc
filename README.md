@@ -2,7 +2,7 @@
 
 Des listes de cadeaux entre proches, ouvertes à tout le monde. Chacun note ses envies, les autres se répartissent les cadeaux en secret.
 
-> Cette branche (`public`) est **à part** de la version familiale, « Bolduc » (`main`) : autre nom, autre adresse, autres données. Rien de ce qui se passe ici ne touche le site familial, et `scripts/garde.mjs` empêche de les confondre.
+> Cette branche (`public`) est **à part** de la version familiale (`main`), qui porte le même nom affiché : autre application Cloudflare, autre adresse, autres données. Rien de ce qui se passe ici ne touche le site familial, et `scripts/garde.mjs` empêche de les confondre.
 
 - Une idée : un nom, et si on veut un lien vers le produit, une photo, un prix et des précisions. Quand on colle un lien, le nom, le prix et la photo se remplissent si la boutique le permet.
 - Le **cœur** signale ses coups de cœur. Les listes se trient par coup de cœur, date ou prix.
