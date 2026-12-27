@@ -347,6 +347,30 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
        WHERE a.to_id = ? AND a.closed_at IS NULL AND a.asked_at > ? ORDER BY a.asked_at`, personId, Date.now() - 30 * DAY,
     ).filter((from) => shareGroup(from.id, personId)).map((from) => from.name);
 
+  /** Condition SQL : la demande « a » a reçu une idée que la personne qui a demandé peut encore voir. */
+  const ANSWERED = `a.answered_at IS NOT NULL AND EXISTS (
+    SELECT 1 FROM items i WHERE i.person_id = a.to_id AND i.created_at >= a.asked_at
+      AND i.removed_at IS NULL AND i.received_at IS NULL AND ${visibleTo('a.from_id')}
+  )`;
+
+  /** Les listes où des idées sont arrivées depuis ma demande, et que je n'ai pas encore ouvertes. */
+  const answersFor = (personId: string) =>
+    all<{ to_id: string }>(`SELECT a.to_id FROM asks a WHERE a.from_id = ? AND a.unread = 1 AND ${ANSWERED}`, personId)
+      .map((row) => row.to_id).filter((id) => shareGroup(personId, id));
+
+  /** Une idée vient d'arriver dans cette liste : renvoie ceux qui l'attendaient et peuvent la voir. Une seule fois par demande. */
+  function answerAsks(ownerId: string, itemId: string) {
+    const now = Date.now();
+    const from = all<{ from_id: string }>(
+      `SELECT a.from_id FROM asks a WHERE a.to_id = ?1 AND a.answered_at IS NULL AND a.asked_at > ?2
+         AND EXISTS (SELECT 1 FROM items i WHERE i.id = ?3 AND ${visibleTo('a.from_id')})`, ownerId, now - 30 * DAY, itemId,
+    ).map((row) => row.from_id);
+    for (const id of from) {
+      run('UPDATE asks SET answered_at = ?1, unread = 1, closed_at = COALESCE(closed_at, ?1) WHERE from_id = ?2 AND to_id = ?3', now, id, ownerId);
+    }
+    return from;
+  }
+
   const openReports = () => one<{ n: number }>('SELECT COUNT(*) AS n FROM reports WHERE closed_at IS NULL')!.n;
 
   const recentAsk = (fromId: string, toId: string) =>
@@ -408,7 +432,7 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
     if (me) {
       const alerts = giftsOf(me.id).filter((gift) => gift.unseen).length;
       return c.json<Home>({
-        state: 'in', me: toMe(me), groups: groupsOf(me.id), alerts, asks: asksFor(me.id), children: childrenOf(me.id),
+        state: 'in', me: toMe(me), groups: groupsOf(me.id), alerts, asks: asksFor(me.id), answers: answersFor(me.id), children: childrenOf(me.id),
         reports: me.is_admin ? openReports() : 0,
       });
     }
@@ -621,20 +645,25 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
     // « pour » : la liste d'un enfant dont je m'occupe.
     const owner = body.pour === undefined ? c.get('me').id : childOf(c, body.pour).id;
     const id = crypto.randomUUID();
-    storage.transactionSync(() => {
+    const waiting = storage.transactionSync(() => {
       run(
         'INSERT INTO items (id, person_id, title, url, price_cents, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
         id, owner, item.title, item.url, item.priceCents, item.note, Date.now(),
       );
       setAudience(id, owner, groups);
       setPhoto(id, photo);
-      // Répond aux demandes de ceux qui peuvent voir cette idée.
-      run(
-        `UPDATE asks SET closed_at = ?1 WHERE to_id = ?2 AND closed_at IS NULL AND EXISTS (
-           SELECT 1 FROM items i WHERE i.id = ?3 AND ${visibleTo('asks.from_id')}
-         )`, Date.now(), owner, id,
-      );
+      return answerAsks(owner, id);
     });
+    if (waiting.length) {
+      const me = c.get('me');
+      const child = owner === me.id ? null : one<{ name: string }>('SELECT name FROM people WHERE id = ?', owner)!.name;
+      // Sans attendre l'envoi : la personne qui note ses idées n'a pas à patienter.
+      void Promise.all(waiting.map((personId) => notifyPerson(personId, {
+        title: child ? `${me.name} a ajouté une idée pour ${child}` : `${me.name} a ajouté une idée à sa liste`,
+        body: `Tu attendais des idées : « ${item.title} ».`,
+        url: `/listes/${owner}`, tag: `reponse-${owner}`,
+      }, new URL(c.req.url).origin))).catch((error) => console.error(error));
+    }
     return c.json({ id }, 201);
   });
 
@@ -822,6 +851,7 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
     ).map((row): ReservableItem => ({ ...toItem(row), reservation: reservations.get(row.id) ?? null }));
     return c.json<PersonList>({
       id, name: person.name, paper: person.paper, birthday: person.birthday, items, askedAt: recentAsk(me.id, id),
+      answered: !!one(`SELECT 1 AS ok FROM asks a WHERE a.from_id = ? AND a.to_id = ? AND ${ANSWERED}`, me.id, id),
       managedBy: managerOf(person),
       // Pour la liste d'un enfant, c'est la personne qui s'en occupe qui compte.
       isAdmin: !!one('SELECT 1 AS ok FROM people WHERE id = ? AND is_admin = 1', person.managed_by ?? id),
@@ -841,7 +871,7 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
     if (recentAsk(me.id, id)) throw new UserError(409, `Tu as déjà demandé des idées à ${person.name} cette semaine.`);
     run(
       `INSERT INTO asks (from_id, to_id, asked_at) VALUES (?, ?, ?)
-       ON CONFLICT(from_id, to_id) DO UPDATE SET asked_at = excluded.asked_at, closed_at = NULL`, me.id, id, Date.now(),
+       ON CONFLICT(from_id, to_id) DO UPDATE SET asked_at = excluded.asked_at, closed_at = NULL, answered_at = NULL, unread = 0`, me.id, id, Date.now(),
     );
     // Pour un enfant, c'est la personne qui s'occupe de sa liste qui est prévenue.
     const notified = await notifyPerson(person.managed_by ?? id, {
@@ -850,6 +880,12 @@ export function createApi(storage: DurableObjectStorage, rescueCode?: string, we
       url: person.managed_by ? `/listes/${id}` : '/', tag: `demande-${me.id}-${id}`,
     }, new URL(c.req.url).origin);
     return c.json({ notified });
+  });
+
+  /** J'ai ouvert cette liste : la réponse à ma demande n'est plus une nouveauté. */
+  app.post('/people/:id/seen', (c) => {
+    run('UPDATE asks SET unread = 0 WHERE from_id = ? AND to_id = ?', c.get('me').id, c.req.param('id'));
+    return c.json({ ok: true });
   });
 
   app.post('/asks/close', async (c) => {

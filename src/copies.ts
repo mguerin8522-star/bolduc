@@ -3,7 +3,7 @@
  * Change le numéro quand la forme des données change : les anciennes copies seront oubliées.
  */
 const PREFIX = 'bolduc:copie:';
-const CURRENT = `${PREFIX}4:`;
+const CURRENT = `${PREFIX}5:`;
 
 /** Uniquement les listes : ni liens d'invitation à part, ni comptes. */
 const isKept = (path: string) => /^\/(home|items|gifts|people\/[^/]+|children\/[^/]+\/items)$/.test(path);

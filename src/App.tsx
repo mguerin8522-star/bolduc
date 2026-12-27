@@ -87,7 +87,7 @@ function Navigation({ session }: { session: Session }) {
       <div className="tabs">
         <Tab to="/" icon="list" alerts={session.asks.length} about="en attente de tes idées">Ma liste</Tab>
         <span className="mobile-only"><Tab to="/listes" icon="people" also={page === 'listes' || page === 'groupes'}
-          alerts={session.children.reduce((sum, child) => sum + child.asks.length, 0)} about="en attente d'idées">Les listes</Tab></span>
+          alerts={session.answers.length + session.children.reduce((sum, child) => sum + child.asks.length, 0)} about="à regarder">Les listes</Tab></span>
         <Tab to="/a-offrir" icon="bag" alerts={session.alerts}>À offrir</Tab>
         <span className="mobile-only"><Tab to="/profil" icon="person" alerts={session.reports} about="à traiter">Profil</Tab></span>
       </div>

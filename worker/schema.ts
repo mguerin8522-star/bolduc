@@ -162,6 +162,11 @@ export const MIGRATIONS = [
   ALTER TABLE people ADD COLUMN reminders INTEGER NOT NULL DEFAULT 0;
   CREATE INDEX people_by_manager ON people(managed_by);
   `,
+  // Réponses aux demandes d'idées. unread : la personne qui a demandé n'a pas encore ouvert la liste.
+  `
+  ALTER TABLE asks ADD COLUMN answered_at INTEGER;
+  ALTER TABLE asks ADD COLUMN unread INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 export function migrate(storage: DurableObjectStorage) {

@@ -129,7 +129,7 @@ export function NotificationsCard() {
         <h2 id="prevenir">Être prévenu au bon moment</h2>
         <button type="button" className="quiet square" aria-label="Masquer" onClick={dismiss}><Icon name="close" /></button>
       </div>
-      <p>Seulement quand un proche te demande des idées, puis 2 semaines et 3 jours avant chaque anniversaire.</p>
+      <p>Seulement quand un proche te demande des idées ou répond à ta demande, et avant chaque anniversaire (2 semaines, puis 3 jours).</p>
       <Switch primary action={enable}>Activer les notifications</Switch>
     </aside>
   );
@@ -154,8 +154,8 @@ export function NotificationsSection({ me }: { me: Session['me'] }) {
   return (
     <section>
       <h2>Notifications</h2>
-      {current === 'actif' && <><p>Cet appareil te prévient quand un proche te demande des idées.</p><RemindersSwitch on={me.reminders} /><Switch action={disable}>Désactiver sur cet appareil</Switch></>}
-      {current === 'inactif' && <><p>Sois prévenu sur cet appareil quand un proche te demande des idées, et avant chaque anniversaire.</p><Switch action={enable}>Activer les notifications</Switch></>}
+      {current === 'actif' && <><p>Cet appareil te prévient quand un proche te demande des idées, ou répond à ta demande.</p><RemindersSwitch on={me.reminders} /><Switch action={disable}>Désactiver sur cet appareil</Switch></>}
+      {current === 'inactif' && <><p>Sois prévenu sur cet appareil quand un proche te demande des idées ou répond à ta demande, et avant chaque anniversaire.</p><Switch action={enable}>Activer les notifications</Switch></>}
       {current === 'refusé' && <p>Les notifications de Bolduc sont bloquées sur cet appareil. Pour les recevoir, autorise-les dans les réglages du navigateur ou du téléphone, puis rouvre Bolduc.</p>}
       {current === 'ailleurs' && <p>Sur iPhone et iPad, elles ne marchent que depuis l'écran d'accueil : installe Bolduc comme indiqué ci-dessus, ouvre-le par son icône, puis reviens ici.</p>}
       {current === 'impossible' && <p>Ce navigateur ne permet pas de recevoir les notifications.</p>}

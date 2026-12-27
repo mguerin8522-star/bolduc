@@ -124,3 +124,23 @@ test("une demande d'idées pour un enfant prévient son parent, avec le bon text
   assert.deepEqual(await marie('POST', `/people/${id}/ask`), { notified: true });
   assert.deepEqual([received[0].device, received[0].message.title, received[0].message.url], ['paul', 'Marie aimerait des idées pour Léo', `/listes/${id}`]);
 });
+
+test("ajouter une idée prévient ceux qui l'attendaient, une seule fois", async () => {
+  const { marie, group, join, listen, received } = await family();
+  const [paul, zoe] = [await join('Paul', ''), await join('Zoé', '')];
+  await listen(marie, 'marie', false);
+  await listen(zoe, 'zoe', false);
+  const ids = { paul: (await paul('GET', '/home')).me.id, leo: (await paul('POST', '/children', { name: 'Léo', groups: [group] })).id };
+  await marie('POST', `/people/${ids.paul}/ask`);
+  await marie('POST', `/people/${ids.leo}/ask`);
+  await paul('POST', '/items', { title: 'Bonnet' });
+  await paul('POST', '/items', { title: 'Gants' });
+  await paul('POST', '/items', { title: 'Puzzle', pour: ids.leo });
+  // Les envois partent après la réponse.
+  for (let i = 0; i < 100 && received.length < 2; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.deepEqual(received.map(({ device, message }) => [device, message.title, message.body, message.url]).sort(), [
+    ['marie', 'Paul a ajouté une idée pour Léo', 'Tu attendais des idées : « Puzzle ».', `/listes/${ids.leo}`],
+    ['marie', 'Paul a ajouté une idée à sa liste', 'Tu attendais des idées : « Bonnet ».', `/listes/${ids.paul}`],
+  ].sort());
+});

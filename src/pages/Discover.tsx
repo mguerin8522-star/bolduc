@@ -1,7 +1,8 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Home } from '../../shared/types.ts';
-import { Link, navigate } from '../router.tsx';
+import { navigate } from '../router.tsx';
 import { Icon, Patch } from '../ui.tsx';
+import { BIRTHDAY_QUESTION, BIRTHDAY_REASON, BirthdayForm, useBirthdayQuestion } from './Birthday.tsx';
 import { Cover } from './Welcome.tsx';
 
 const Example = ({ title, detail, children }: { title: string; detail?: string; children?: ReactNode }) => (
@@ -60,12 +61,26 @@ export function Discover({ home }: { home?: Home }) {
   const card = useRef<HTMLDivElement>(null);
   const step = STEPS[index];
   const last = index === STEPS.length - 1;
-  const signedIn = home?.state === 'in';
+  const me = home?.state === 'in' ? home.me : undefined;
+  const birthday = useBirthdayQuestion(me);
+  const [asking, setAsking] = useState(false);
+  const leave = () => navigate('/', { replace: true });
+  /** Dernière étape pour qui a un compte : son anniversaire, s'il manque. */
+  const finish = () => (birthday.wanted ? setAsking(true) : leave());
   // Un lecteur d'écran annonce la nouvelle étape ; rien ne bouge à l'ouverture.
   const moved = useRef(false);
   useEffect(() => { if (moved.current) card.current?.focus(); }, [index]);
   const go = (next: number) => { moved.current = true; setIndex(next); };
 
+  if (asking && me) {
+    return (
+      <Cover title={BIRTHDAY_QUESTION} paper={1}>
+        <p>{BIRTHDAY_REASON}</p>
+        <BirthdayForm me={me} onSaved={leave} />
+        <button type="button" className="quiet" onClick={() => { birthday.postpone(); leave(); }}>Passer</button>
+      </Cover>
+    );
+  }
   return (
     <Cover title={step.title} paper={step.paper}>
       <div className="discover" ref={card} tabIndex={-1} aria-label={`Étape ${index + 1} sur ${STEPS.length} : ${step.title}`} role="group">
@@ -78,11 +93,11 @@ export function Discover({ home }: { home?: Home }) {
         ))}
       </div>
       <div className="actions">
-        <button type="button" className="primary wide" onClick={() => (last ? navigate('/', { replace: true }) : go(index + 1))}>
-          {!last ? 'Suivant' : signedIn ? 'Aller à ma liste' : "Aller à l'accueil"}
+        <button type="button" className="primary wide" onClick={() => (last ? finish() : go(index + 1))}>
+          {!last || birthday.wanted ? 'Suivant' : me ? 'Aller à ma liste' : "Aller à l'accueil"}
         </button>
       </div>
-      {!last && <Link to="/" className="discover-link">Passer</Link>}
+      {!last && <button type="button" className="quiet" onClick={finish}>Passer</button>}
     </Cover>
   );
 }

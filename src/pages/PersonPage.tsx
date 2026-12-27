@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { PersonList, ReservableItem } from '../../shared/types.ts';
-import { type Session, post, useAction, useApi } from '../api.ts';
+import { type Session, post, refresh, useAction, useApi } from '../api.ts';
 import { birthdaySoon, formatBirthday, formatDay, plural } from '../format.ts';
 import { Link } from '../router.tsx';
 import { useSorted } from '../sort.tsx';
@@ -12,6 +12,11 @@ import { Wish } from './Wish.tsx';
 export function PersonPage({ session, id }: { session: Session; id: string }) {
   const { data: person, error } = useApi<PersonList>(`/people/${id}`);
   useTitle(person?.name ?? 'Liste');
+  // Reste affiché tant que la page est ouverte, même une fois le serveur prévenu que je l'ai vu.
+  const waiting = session.answers.includes(id);
+  const answered = useRef(false);
+  if (waiting) answered.current = true;
+  useEffect(() => { if (waiting) void post(`/people/${id}/seen`).then(refresh, () => {}); }, [waiting, id]);
   const back = <Link to="/listes" className="back mobile-only"><Icon name="back" />Les listes</Link>;
   if (!person || error?.status === 404) return <>{back}<Pending error={error} /></>;
 
@@ -25,7 +30,7 @@ export function PersonPage({ session, id }: { session: Session; id: string }) {
           ? <>Anniversaire le {formatBirthday(person.birthday)}{soon && `, ${soon}`}</>
           : plural(person.items.length, 'idée')}
       </Parcel>
-      {managed ? <ManagedList session={session} person={person} /> : <OtherList session={session} person={person} />}
+      {managed ? <ManagedList session={session} person={person} /> : <OtherList session={session} person={person} answered={answered.current} key={String(answered.current)} />}
     </>
   );
 }
@@ -33,16 +38,19 @@ export function PersonPage({ session, id }: { session: Session; id: string }) {
 /** Quelqu'un d'autre s'en charge entièrement : je ne peux plus rien y faire. */
 const isTaken = ({ reservation }: ReservableItem) => !!reservation && !reservation.mine && (!reservation.shared || reservation.given);
 
-function OtherList({ session, person }: { session: Session; person: PersonList }) {
+function OtherList({ session, person, answered }: { session: Session; person: PersonList; answered: boolean }) {
   const { name, managedBy } = person;
-  const { sorted, select } = useSorted(person.items);
+  const { sorted, select } = useSorted(person.items, answered ? 'recent' : 'coeur');
   const [free, setFree] = useState(false);
   const shown = free ? sorted.filter((item) => !isTaken(item)) : sorted;
   return (
     <>
+      {answered && person.answered && (
+        <p className="notice">{managedBy ? `${managedBy.name} a ajouté des idées pour ${name}` : `${name} a ajouté des idées`} depuis ta demande. Les plus récentes sont en haut.</p>
+      )}
       {managedBy && <p>{managedBy.name} s'occupe de cette liste.</p>}
       {!!person.items.length && (
-        <p className="hint">{managedBy ? `${managedBy.name} voit les réservations, pour éviter les doublons.` : `${name} ne voit pas les réservations.`} Avec « À plusieurs », d'autres peuvent participer au même cadeau.</p>
+        <p className="hint">{managedBy ? `${managedBy.name} voit les réservations, pour éviter les doublons.` : `${name} ne voit pas les réservations.`} Avec «{'\u00a0'}À plusieurs{'\u00a0'}», d'autres peuvent participer au même cadeau.</p>
       )}
       {select && (
         <div className="sorting">
@@ -63,7 +71,7 @@ function OtherList({ session, person }: { session: Session; person: PersonList }
 }
 
 /** Présent même quand la liste est pleine : demander ne doit pas laisser deviner que tout est réservé. */
-function AskIdeas({ person: { id, name: listName, managedBy, items, askedAt } }: { person: PersonList }) {
+function AskIdeas({ person: { id, name: listName, managedBy, items, askedAt, answered } }: { person: PersonList }) {
   // Pour un enfant, on s'adresse à la personne qui s'occupe de sa liste.
   const name = managedBy?.name ?? listName;
   const { run, busy, error } = useAction();
@@ -88,7 +96,8 @@ function AskIdeas({ person: { id, name: listName, managedBy, items, askedAt } }:
     }
   }
 
-  const outcome = notified === undefined ? `Tu as demandé des idées à ${name} ${askedAt && formatDay(askedAt)}.`
+  const outcome = answered && askedAt ? `Tu as demandé des idées à ${name} ${formatDay(askedAt)}. Une réponse est arrivée depuis.`
+    : notified === undefined ? `Tu as demandé des idées à ${name} ${askedAt && formatDay(askedAt)}.`
     : notified ? `C'est demandé : une notification vient de partir vers ${name}.`
     : `C'est demandé : ${name} le verra en ouvrant Bolduc. Aucune notification n'a pu partir, un message peut aider.`;
   return (
@@ -96,7 +105,7 @@ function AskIdeas({ person: { id, name: listName, managedBy, items, askedAt } }:
       {empty && !askedAt && <p className="empty">Pas encore d'idée dans la liste de {listName}.</p>}
       <div role="status">{askedAt && <p>{outcome}</p>}</div>
       {askedAt
-        ? <button type="button" className="plain" onClick={() => void write()}>Envoyer aussi un message</button>
+        ? !answered && <button type="button" className="plain" onClick={() => void write()}>Envoyer aussi un message</button>
         : <button type="button" className={empty ? 'primary' : 'plain'} disabled={busy} onClick={() => void ask()}>Demander des idées à {name}</button>}
       {shown && <p className="notice">{message}</p>}
       <Problem>{error}</Problem>

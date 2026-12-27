@@ -8,8 +8,8 @@ type Order = keyof typeof ORDERS;
 export const ENOUGH_TO_SORT = 4;
 
 /** Le serveur donne les plus récentes d'abord. Une idée sans prix va toujours à la fin d'un tri par prix. */
-export function useSorted<T extends Item>(items: T[] = []) {
-  const [order, setOrder] = useState<Order>('coeur');
+export function useSorted<T extends Item>(items: T[] = [], first: Order = 'coeur') {
+  const [order, setOrder] = useState<Order>(first);
   const price = (item: Item, sign: number) => (item.priceCents === null ? Infinity : item.priceCents * sign);
   const sorted = order === 'recent' ? items : [...items].sort((a, b) => {
     if (order === 'coeur') return Number(b.favorite) - Number(a.favorite);

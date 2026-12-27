@@ -53,6 +53,8 @@ export type Home =
       alerts: number;
       /** Prénoms de ceux qui aimeraient des idées pour ma liste. */
       asks: string[];
+      /** Identifiants de ceux qui ont ajouté des idées depuis ma demande, tant que je n'ai pas ouvert leur liste. */
+      answers: string[];
       children: Child[];
       /** Signalements à traiter. Toujours 0 pour qui n'administre pas. */
       reports: number;
@@ -103,6 +105,8 @@ export type PersonList = {
   items: ReservableItem[];
   /** Quand je lui ai demandé des idées, si c'était il y a moins d'une semaine. */
   askedAt: number | null;
+  /** Des idées sont arrivées depuis cette demande. */
+  answered: boolean;
   /** Cette personne (ou celle qui s'occupe de sa liste) administre l'application, et reçoit donc les signalements. */
   isAdmin: boolean;
   managedBy: { id: string; name: string } | null;

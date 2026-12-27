@@ -49,6 +49,34 @@ test("ajouter une idée répond à ceux qui la voient ; fermer la demande l'effa
   assert.equal((await paul.post(`/people/${marieId}/ask`)).status, 409, "la fermer ne permet pas d'insister");
 });
 
+test("la personne qui a demandé apprend qu'on lui a répondu, jusqu'à ce qu'elle ouvre la liste", async () => {
+  const [ana, bob] = [await invite(app, marie, 'Ana', 0), await invite(app, marie, 'Bob', 0)];
+  const [bobId, answers] = [await idOf(bob), async (device: Device) => (await device.home()).answers];
+  const answered = async (device: Device) => (await device.get(`/people/${bobId}`)).body.answered;
+  await addItem(bob, 'Ancienne idée');
+  await ana.post(`/people/${bobId}/ask`);
+  assert.deepEqual([await answers(ana), await answered(ana)], [[], false], "ce qui était déjà là n'est pas une réponse");
+
+  await addItem(bob, 'Secret', { groups: [] });
+  assert.deepEqual([await answers(ana), await asks(bob)], [[], ['Ana']], "une idée qu'Ana ne voit pas ne se devine pas");
+  // Même demande fermée sans répondre : une idée ajoutée ensuite l'intéresse toujours.
+  await bob.post('/asks/close');
+  const id = await addItem(bob, 'Écharpe');
+  assert.deepEqual([await answers(ana), await answered(ana)], [[bobId], true]);
+  assert.deepEqual([await answers(paul), await answered(paul)], [[], false], "les autres n'en savent rien");
+
+  await bob.del(`/items/${id}`);
+  assert.deepEqual([await answers(ana), await answered(ana)], [[], false], 'plus rien à montrer si elle est retirée');
+  await bob.post(`/items/${id}/restore`);
+  await ana.post(`/people/${bobId}/seen`);
+  assert.deepEqual([await answers(ana), await answered(ana)], [[], true]);
+  await addItem(bob, 'Gants');
+  assert.deepEqual(await answers(ana), [], 'une seule fois par demande');
+
+  await ana.post(`/people/${bobId}/block`);
+  assert.deepEqual(await answers(ana), []);
+});
+
 test("une demande se présente pareil, que la liste soit libre ou toute réservée", async () => {
   const [zoe, tom] = [await invite(app, marie, 'Zoé', 0), await invite(app, marie, 'Tom', 0)];
   const zoeId = await idOf(zoe);

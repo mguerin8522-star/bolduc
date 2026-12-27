@@ -20,7 +20,7 @@ export function Lists({ session }: { session: Session }) {
               <h2>{group.name}</h2>
               <Link to={`/groupes/${group.id}`} aria-label={`Gérer le groupe ${group.name}`}>Gérer</Link>
             </div>
-            {others.filter((member) => !member.apart).map((member) => <MemberRow key={member.id} member={member} />)}
+            {others.filter((member) => !member.apart).map((member) => <MemberRow key={member.id} member={member} answered={session.answers.includes(member.id)} />)}
             {!others.length && (
               <p className="hint">
                 Il n'y a que toi ici. {group.inviteToken && <Link to={`/groupes/${group.id}`}>Inviter des proches</Link>}
@@ -37,7 +37,7 @@ export function Lists({ session }: { session: Session }) {
   );
 }
 
-function MemberRow({ member }: { member: Member }) {
+function MemberRow({ member, answered }: { member: Member; answered: boolean }) {
   const soon = birthdaySoon(member.birthday);
   const status = member.ideas === 0 ? 'Pas encore d’idée'
     : member.free === 0 ? `${plural(member.ideas, 'idée')}, tout est réservé`
@@ -49,6 +49,7 @@ function MemberRow({ member }: { member: Member }) {
       <span className="row-text">
         <strong>{member.name}</strong>
         <small>{status}</small>
+        {answered && <small className="soon">Nouvelles idées depuis ta demande</small>}
         {member.managedBy && <small>Liste tenue par {member.managedBy.name}</small>}
         {soon && <small className="soon">Anniversaire {soon}</small>}
       </span>

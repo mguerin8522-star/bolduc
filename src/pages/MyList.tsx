@@ -8,6 +8,7 @@ import { NotificationsCard } from '../notifications.tsx';
 import { Link, navigate } from '../router.tsx';
 import { useSorted } from '../sort.tsx';
 import { Icon, Parcel, Pending, useTitle } from '../ui.tsx';
+import { BirthdayCard, useBirthdayQuestion } from './Birthday.tsx';
 import { EMPTY, type Hint, ItemForm, type Opened, openItem } from './ItemForm.tsx';
 import { Asked, Audience, OwnActions, Received } from './ownItems.tsx';
 
@@ -35,6 +36,7 @@ export function MyList({ session, adding }: { session: Session; adding: boolean 
   const { sorted, select } = useSorted(wanted);
   const [draft, setDraft] = useState<Opened | null>(() => (adding ? draftFromShare() : null));
   const [hint, setHint] = useState<Hint>();
+  const birthday = useBirthdayQuestion(session.me);
 
   function add(chosen?: Hint) {
     setHint(chosen);
@@ -50,12 +52,13 @@ export function MyList({ session, adding }: { session: Session; adding: boolean 
   return (
     <>
       <Parcel paper={session.me.paper} title="Ma liste">{wanted && (wanted.length ? plural(wanted.length, 'idée') : 'Aucune idée')}</Parcel>
-      <InstallCard />
-      <NotificationsCard />
+      {/* Un seul encart à la fois : quelqu'un qui attend, puis la question qui ne se pose qu'une fois, puis le reste. */}
+      {session.asks.length ? <Asked names={session.asks} />
+        : birthday.wanted ? <BirthdayCard me={session.me} onClose={birthday.postpone} />
+        : <><InstallCard /><NotificationsCard /></>}
       {!session.groups.length && (
         <p className="notice">Pour l'instant, personne ne voit ta liste. <Link to="/listes">Crée un groupe</Link> et invite tes proches.</p>
       )}
-      {!!session.asks.length && <Asked names={session.asks} />}
       <button type="button" className="primary wide" onClick={() => add()}><Icon name="plus" />Ajouter une idée</button>
       {!items && <Pending error={error} />}
       {wanted?.length === 0 && (
