@@ -106,12 +106,20 @@ export function useTitle(title: string) {
 export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const latest = useRef(onClose);
+  latest.current = onClose;
   useEffect(() => {
     const dialog = ref.current!;
     if (!dialog.open) dialog.showModal();
+    // Certains navigateurs ferment d'eux-mêmes au deuxième appui sur Échap : la page doit le savoir.
+    const closed = () => latest.current();
+    dialog.addEventListener('close', closed);
     // Prêt à écrire dans un formulaire ; sinon, rien n'est présélectionné par erreur.
     (dialog.querySelector<HTMLElement>('input:not([readonly])') ?? dialog.querySelector('h2'))?.focus();
-    return () => dialog.close();
+    return () => {
+      dialog.removeEventListener('close', closed);
+      dialog.close();
+    };
   }, []);
   return (
     <dialog

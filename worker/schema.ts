@@ -97,6 +97,16 @@ export const MIGRATIONS = [
   `
   ALTER TABLE memberships ADD COLUMN can_invite INTEGER NOT NULL DEFAULT 0;
   `,
+  // Une idée est visible partout, y compris dans les futurs groupes, sauf si on choisit lesquels.
+  `
+  ALTER TABLE items ADD COLUMN everywhere INTEGER NOT NULL DEFAULT 1;
+  CREATE TABLE item_groups (
+    item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    group_id TEXT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    PRIMARY KEY (item_id, group_id)
+  );
+  CREATE INDEX item_groups_by_group ON item_groups(group_id);
+  `,
 ];
 
 export function migrate(storage: DurableObjectStorage) {

@@ -66,7 +66,7 @@ function NewGroup({ onClose }: { onClose: () => void }) {
     <Dialog title="Nouveau groupe" onClose={onClose}>
       <form onSubmit={submit}>
         <Field label="Nom du groupe" name="name" required maxLength={40} placeholder="Belle-famille" autoComplete="off"
-          hint="Ta liste sera visible par toutes les personnes du groupe." />
+          hint="Les membres verront ta liste, sauf les idées que tu as réservées à d'autres groupes." />
         <Problem>{error}</Problem>
         <div className="actions"><button className="primary" disabled={busy}>Créer le groupe</button></div>
       </form>

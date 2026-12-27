@@ -48,7 +48,11 @@ export type Item = {
 };
 
 /** Une idée de ma propre liste. */
-export type MyItem = Item & { received: boolean };
+export type MyItem = Item & {
+  received: boolean;
+  /** Les groupes qui voient cette idée. null : tous, y compris les prochains. */
+  groups: string[] | null;
+};
 
 export type Reservation = {
   mine: boolean;
@@ -76,7 +80,7 @@ export type PersonList = {
 export type Gift = Item & {
   person: { id: string; name: string; paper: number };
   reservation: Reservation;
-  /** La personne a retiré l'idée de sa liste depuis la réservation. */
+  /** L'idée n'est plus dans la liste que tu vois : retirée, ou réservée à d'autres groupes. */
   removed: boolean;
   /** La personne a indiqué avoir reçu ce cadeau. */
   received: boolean;

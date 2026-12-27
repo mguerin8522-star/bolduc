@@ -35,5 +35,6 @@ test('passer de la première version à la suivante garde idées et réservation
   assert.deepEqual(JSON.parse(row.seen), {
     title: "Montre « d'or »", url: 'https://exemple.fr', priceCents: 90000, note: null, removed: 0, received: 0,
   });
+  assert.deepEqual(db.prepare('SELECT DISTINCT everywhere FROM items').all().map((i: any) => i.everywhere), [1]);
   assert.equal((db.prepare('SELECT version FROM schema_version').get() as any).version, MIGRATIONS.length);
 });

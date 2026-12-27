@@ -1,6 +1,10 @@
 const euros = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', trailingZeroDisplay: 'stripIfInteger' });
 const dayMonth = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 
+const moment = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+/** « le 27 décembre à 13:40 » */
+export const formatMoment = (time: number) => `le ${moment.format(time)}`;
+
 export const formatPrice = (cents: number) => euros.format(cents / 100);
 
 export const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count > 1 ? many : one}`;

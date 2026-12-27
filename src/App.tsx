@@ -1,5 +1,7 @@
+import { useEffect } from 'react';
 import type { Home } from '../shared/types.ts';
-import { useApi } from './api.ts';
+import { prepare, useApi, useLateSince } from './api.ts';
+import { formatMoment } from './format.ts';
 import { Gifts } from './pages/Gifts.tsx';
 import { GroupPage } from './pages/GroupPage.tsx';
 import { Lists } from './pages/Lists.tsx';
@@ -15,6 +17,9 @@ export type Session = Extract<Home, { state: 'in' }>;
 export function App() {
   const path = usePath();
   const { data: home, error } = useApi<Home>('/home');
+  useEffect(() => {
+    if (home) void prepare(home);
+  }, [home]);
   if (!home) return <main className="lonely"><Pending error={error} /></main>;
 
   const [, page, id] = path.split('/');
@@ -27,15 +32,27 @@ export function App() {
     <div className="shell">
       <a className="skip" href="#contenu">Aller au contenu</a>
       <Navigation session={home} />
-      <main id="contenu" tabIndex={-1}><Page session={home} page={page} id={id} key={path} /></main>
+      <main id="contenu" tabIndex={-1}>
+        <Offline />
+        <Page session={home} page={page} id={id} key={path} />
+      </main>
       <Toaster />
+    </div>
+  );
+}
+
+function Offline() {
+  const since = useLateSince();
+  return (
+    <div role="status" className="offline">
+      {since !== null && <p className="notice">Pas de réseau, ou très lent. Voici ce que Bolduc savait {formatMoment(since)} : les réservations ont pu changer depuis.</p>}
     </div>
   );
 }
 
 function Page({ session, page, id }: { session: Session; page: string; id?: string }) {
   if (page === '' || page === 'ajouter') return <MyList session={session} adding={page === 'ajouter'} />;
-  if (page === 'listes' && id) return <PersonPage id={id} />;
+  if (page === 'listes' && id) return <PersonPage session={session} id={id} />;
   if (page === 'listes') return <><h1>Les listes</h1><Lists session={session} /></>;
   if (page === 'a-offrir') return <Gifts />;
   if (page === 'groupes' && id) return <GroupPage session={session} id={id} />;

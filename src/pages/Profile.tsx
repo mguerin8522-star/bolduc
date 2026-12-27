@@ -63,7 +63,7 @@ export function Profile({ session: { me } }: { session: Session }) {
       {me.isAdmin && <Accounts myId={me.id} />}
 
       <section>
-        <button type="button" className="plain" onClick={async () => { await post('/logout'); await forget(); navigate('/'); }}>Se déconnecter</button>
+        <button type="button" className="plain" onClick={() => void post('/logout').then(async () => { await forget(); navigate('/'); }, (failure: Error) => notify(failure.message))}>Se déconnecter</button>
       </section>
     </>
   );

@@ -7,9 +7,9 @@ Nos listes de cadeaux pour Noël et les anniversaires. Chacun remplit la sienne 
 - **À plusieurs** ouvre un cadeau aux autres, qui choisissent **Je participe**.
 - Si une idée réservée est modifiée ou retirée, la personne qui l'offre le voit dans **À offrir**.
 - Une fois donné, on marque le cadeau **Offert** ; la personne qui l'a eu le marque **Reçu**. Aucun des deux ne dévoile une réservation.
-- Plusieurs groupes possibles (famille, belle-famille, amis). Chacun garde une seule liste, visible dans tous ses groupes.
+- Plusieurs groupes possibles (famille, belle-famille, amis). Chacun garde une seule liste, visible dans tous ses groupes ; pour chaque idée, on peut choisir ceux qui la voient.
 - Pas d'adresse e-mail : on entre par un lien d'invitation, puis avec son prénom et un code personnel.
-- Fonctionne dans le navigateur, sur ordinateur et sur téléphone.
+- Fonctionne dans le navigateur, sur ordinateur et sur téléphone. Les listes déjà chargées restent lisibles sans réseau.
 
 ## Mettre en ligne (gratuit, une seule fois)
 
@@ -59,5 +59,6 @@ npm run check    # vérification des types
 | `shared/` | Les types communs aux deux. |
 | `test/` | Les tests. `surprise.test.ts` garantit qu'aucune réservation n'est révélée. |
 
+`src/service-worker.js` et `src/copies.ts` gèrent l'usage sans réseau : augmente le numéro dans `copies.ts` si la forme des données change.
 Pour changer la base, ajoute une étape à la fin de `MIGRATIONS` dans `worker/schema.ts`.
 Pour changer le nom, cherche « Bolduc » dans `index.html`, `public/manifest.webmanifest` et `src/`.

@@ -50,6 +50,15 @@ export function readItem(body: Body) {
   };
 }
 
+/** Les groupes qui verront l'idée. null : tous. undefined : ne rien changer. */
+export function readAudience(value: unknown): string[] | null | undefined {
+  if (value === undefined || value === null) return value;
+  if (!Array.isArray(value) || value.length > 200 || !value.every((id) => typeof id === 'string')) {
+    throw new UserError(400, 'Requête incomplète.');
+  }
+  return value;
+}
+
 function readUrl(value: unknown) {
   const raw = clean(value);
   if (!raw) return null;

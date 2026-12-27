@@ -57,7 +57,7 @@ function formerly(gift: Gift) {
 function Notice({ gift }: { gift: Gift }) {
   const { name } = gift.person;
   if (gift.received) return <p className="notice">{name} a indiqué avoir reçu ce cadeau. Si c'est le tien, marque-le comme offert.</p>;
-  if (gift.removed) return <p className="notice">{name} a retiré cette idée de sa liste. Vérifie avant d'acheter.</p>;
+  if (gift.removed) return <p className="notice">Cette idée n'est plus visible dans la liste de {name}. Vérifie avant d'acheter.</p>;
   if (gift.before) return <p className="notice">{name} a modifié cette idée depuis ta réservation. Avant : {formerly(gift)}.</p>;
   return null;
 }

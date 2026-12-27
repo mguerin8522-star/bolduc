@@ -1,8 +1,9 @@
+import type { ReactNode } from 'react';
 import type { Item } from '../shared/types.ts';
 import { formatPrice, siteName } from './format.ts';
 import { Icon } from './ui.tsx';
 
-export const ItemDetails = ({ item }: { item: Item }) => (
+export const ItemDetails = ({ item, children }: { item: Item; children?: ReactNode }) => (
   <div className="item-details">
     <h3>{item.title}</h3>
     {item.note && <p>{item.note}</p>}
@@ -16,5 +17,6 @@ export const ItemDetails = ({ item }: { item: Item }) => (
         )}
       </p>
     )}
+    {children}
   </div>
 );
