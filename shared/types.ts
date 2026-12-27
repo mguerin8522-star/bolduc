@@ -7,6 +7,8 @@ export type Me = {
   /** « MM-JJ », sans l'année. */
   birthday: string | null;
   isAdmin: boolean;
+  /** Veut une notification avant les anniversaires. */
+  reminders: boolean;
 };
 
 export type Member = {
@@ -19,6 +21,8 @@ export type Member = {
   canInvite: boolean;
   /** L'un de vous deux a bloqué l'autre : vos listes sont invisibles l'une pour l'autre. */
   apart?: true;
+  /** Un enfant ou un proche sans compte : la personne qui s'occupe de sa liste. */
+  managedBy?: { id: string; name: string };
   /** Idées encore libres. Absent pour soi-même : ce serait dévoiler des surprises. */
   free?: number;
 };
@@ -32,6 +36,14 @@ export type Group = {
   members: Member[];
 };
 
+/** Une liste que je gère pour quelqu'un sans compte. */
+export type Child = {
+  id: string; name: string; paper: number; birthday: string | null; ideas: number; free: number;
+  groups: string[];
+  /** Prénoms de ceux qui aimeraient des idées pour sa liste. */
+  asks: string[];
+};
+
 export type Home =
   | { state: 'setup' }
   | { state: 'out' }
@@ -41,16 +53,24 @@ export type Home =
       alerts: number;
       /** Prénoms de ceux qui aimeraient des idées pour ma liste. */
       asks: string[];
+      children: Child[];
       /** Signalements à traiter. Toujours 0 pour qui n'administre pas. */
       reports: number;
     };
 
-export type Item = {
-  id: string;
+/** Ce qui est écrit sur une idée. */
+export type ItemText = {
   title: string;
   url: string | null;
   priceCents: number | null;
   note: string | null;
+};
+
+export type Item = ItemText & {
+  id: string;
+  favorite: boolean;
+  /** Change à chaque nouvelle photo. null : pas de photo. */
+  photo: number | null;
 };
 
 /** Une idée de ma propre liste. */
@@ -83,8 +103,9 @@ export type PersonList = {
   items: ReservableItem[];
   /** Quand je lui ai demandé des idées, si c'était il y a moins d'une semaine. */
   askedAt: number | null;
-  /** Cette personne administre l'application, et reçoit donc les signalements. */
+  /** Cette personne (ou celle qui s'occupe de sa liste) administre l'application, et reçoit donc les signalements. */
   isAdmin: boolean;
+  managedBy: { id: string; name: string } | null;
 };
 
 export type Gift = Item & {
@@ -95,7 +116,7 @@ export type Gift = Item & {
   /** La personne a indiqué avoir reçu ce cadeau. */
   received: boolean;
   /** L'idée telle que tu l'avais vue, si elle a été modifiée depuis. */
-  before: Omit<Item, 'id'> | null;
+  before: ItemText | null;
   /** Quelque chose a changé et tu ne l'as pas encore signalé comme vu. */
   unseen: boolean;
 };
@@ -117,15 +138,22 @@ export type Report = {
   id: string;
   /** null si le compte a été supprimé depuis. */
   from: string | null;
-  person: { id: string; name: string };
+  /** `manager` : qui s'occupe de cette liste, si la personne n'a pas de compte. */
+  person: { id: string; name: string; manager: string | null };
   reason: ReportReason;
   details: string | null;
   at: number;
   /** L'idée signalée, telle qu'elle était. `present` : elle est encore dans la liste. */
-  item: { title: string; url: string | null; note: string | null; present: boolean } | null;
+  item: { title: string; url: string | null; note: string | null; present: boolean; photo: boolean } | null;
 };
 
 export type Account = { id: string; name: string; paper: number; isAdmin: boolean; groups: string[] };
+
+/** Ce que le serveur a pu lire sur la page d'un produit. */
+export type Preview = { title: string | null; price: string | null; image: string | null };
+
+/** Taille d'une photo enregistrée, une fois réduite par l'appareil. */
+export const MAX_PHOTO_BYTES = 200_000;
 
 export const PAPER_COUNT = 8;
 export const MIN_CODE = 6;

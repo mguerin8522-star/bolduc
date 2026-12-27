@@ -1,8 +1,9 @@
 import { useEffect } from 'react';
 import type { Home } from '../shared/types.ts';
-import { prepare, useApi, useLateSince } from './api.ts';
+import { type Session, prepare, useApi, useLateSince } from './api.ts';
 import { formatMoment } from './format.ts';
 import { syncDevice } from './notifications.tsx';
+import { Discover } from './pages/Discover.tsx';
 import { Gifts } from './pages/Gifts.tsx';
 import { GroupPage } from './pages/GroupPage.tsx';
 import { Deletion, Privacy, Terms } from './pages/Legal.tsx';
@@ -13,8 +14,6 @@ import { Profile } from './pages/Profile.tsx';
 import { Invitation, Login, NewCode, Setup } from './pages/Welcome.tsx';
 import { Link, usePath } from './router.tsx';
 import { Icon, type IconName, Patch, Pending, Toaster } from './ui.tsx';
-
-export type Session = Extract<Home, { state: 'in' }>;
 
 export function App() {
   const path = usePath();
@@ -31,6 +30,7 @@ export function App() {
   if (page === 'confidentialite') return <Privacy />;
   if (page === 'conditions') return <Terms />;
   if (page === 'suppression') return <Deletion home={home} />;
+  if (page === 'decouvrir') return <Discover home={home} />;
   if (!home) return <main className="lonely"><Pending error={error} /></main>;
 
   if (page === 'code' && id) return <NewCode token={id} />;
@@ -64,7 +64,7 @@ function Page({ session, page, id }: { session: Session; page: string; id?: stri
   if (page === '' || page === 'ajouter') return <MyList session={session} adding={page === 'ajouter'} />;
   if (page === 'listes' && id) return <PersonPage session={session} id={id} />;
   if (page === 'listes') return <><h1>Les listes</h1><Lists session={session} /></>;
-  if (page === 'a-offrir') return <Gifts />;
+  if (page === 'a-offrir') return <Gifts session={session} />;
   if (page === 'groupes' && id) return <GroupPage session={session} id={id} />;
   if (page === 'profil') return <Profile session={session} />;
   return <><h1>Page introuvable</h1><p>Ce lien ne mène nulle part. <Link to="/">Revenir à ma liste</Link></p></>;
@@ -86,7 +86,8 @@ function Navigation({ session }: { session: Session }) {
       <p className="brand">Bolduc</p>
       <div className="tabs">
         <Tab to="/" icon="list" alerts={session.asks.length} about="en attente de tes idées">Ma liste</Tab>
-        <span className="mobile-only"><Tab to="/listes" icon="people" also={page === 'listes' || page === 'groupes'}>Les listes</Tab></span>
+        <span className="mobile-only"><Tab to="/listes" icon="people" also={page === 'listes' || page === 'groupes'}
+          alerts={session.children.reduce((sum, child) => sum + child.asks.length, 0)} about="en attente d'idées">Les listes</Tab></span>
         <Tab to="/a-offrir" icon="bag" alerts={session.alerts}>À offrir</Tab>
         <span className="mobile-only"><Tab to="/profil" icon="person" alerts={session.reports} about="à traiter">Profil</Tab></span>
       </div>

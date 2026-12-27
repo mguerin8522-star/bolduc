@@ -15,6 +15,7 @@ const ICONS = {
   edit: 'm4 20 1-4L16 5l3 3L8 19zM14 7l3 3',
   close: 'M6 6l12 12M18 6 6 18',
   back: 'M15 5l-7 7 7 7',
+  heart: 'M12 20.500C5.500 15.800 3 12.400 3 9a4.700 4.700 0 0 1 9-2 4.700 4.700 0 0 1 9 2c0 3.400-2.500 6.800-9 11.500',
   share: 'M12 15V3M8 6.500 12 3l4 3.500M8 10H5v11h14V10h-3',
 };
 export type IconName = keyof typeof ICONS;

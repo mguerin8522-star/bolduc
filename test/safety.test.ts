@@ -79,7 +79,7 @@ test("un signalement arrive à l'administration seulement, avec l'idée telle qu
   await paul.patch(`/items/${id}`, { title: 'Innocente' });
   const [entry] = (await marie.get('/accounts/reports')).body;
   assert.deepEqual([entry.from, entry.person.name, entry.reason, entry.details, entry.item],
-    ['Julie', 'Paul', 'contenu', 'Voilà.', { title: 'Idée déplacée', url: null, note: 'Très déplacée', present: true }]);
+    ['Julie', 'Paul', 'contenu', 'Voilà.', { title: 'Idée déplacée', url: null, note: 'Très déplacée', present: true, photo: false }]);
 
   assert.equal((await julie.post(`/accounts/reports/${entry.id}/remove-item`)).status, 403);
   await marie.post(`/accounts/reports/${entry.id}/remove-item`);

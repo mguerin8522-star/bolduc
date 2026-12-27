@@ -24,9 +24,11 @@ export const siteName = (url: string) => new URL(url).hostname.replace(/^www\./,
 
 export function daysUntil(birthday: string, today = new Date()) {
   const [month, day] = birthday.split('-').map(Number);
+  // Le 29 février se fête le 28 les années où il n'existe pas, comme dans les rappels du serveur.
+  const dateIn = (year: number) => Date.UTC(year, month - 1, Math.min(day, new Date(Date.UTC(year, month, 0)).getUTCDate()));
   const start = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
-  let next = Date.UTC(today.getFullYear(), month - 1, day);
-  if (next < start) next = Date.UTC(today.getFullYear() + 1, month - 1, day);
+  let next = dateIn(today.getFullYear());
+  if (next < start) next = dateIn(today.getFullYear() + 1);
   return Math.round((next - start) / 86_400_000);
 }
 
@@ -36,10 +38,12 @@ export const formatBirthday = (birthday: string) => {
   return day === 1 ? date.replace(/^1 /, '1er ') : date;
 };
 
+export const inDays = (days: number) => (days === 0 ? "aujourd'hui" : days === 1 ? 'demain' : `dans ${days} jours`);
+
 /** Uniquement à l'approche de la date. */
 export function birthdaySoon(birthday: string | null) {
   if (!birthday) return null;
   const days = daysUntil(birthday);
   if (days > 30) return null;
-  return days === 0 ? "aujourd'hui" : days === 1 ? 'demain' : `dans ${days} jours`;
+  return inDays(days);
 }

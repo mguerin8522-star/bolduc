@@ -2,13 +2,16 @@
 
 Nos listes de cadeaux pour Noël et les anniversaires. Chacun remplit la sienne au fil de l'année, les autres y piochent.
 
-- Une idée : un nom, et si on veut un lien vers le produit, un prix et des précisions.
+- Une idée : un nom, et si on veut un lien vers le produit, une photo, un prix et des précisions. Quand on colle un lien, le nom, le prix et la photo se remplissent si la boutique le permet.
+- Le **cœur** signale ses coups de cœur. Les listes se trient par coup de cœur, date ou prix.
 - **Je l'offre** réserve un cadeau. Les autres voient qu'il est pris et par qui ; la personne qui le recevra ne voit rien.
 - **À plusieurs** ouvre un cadeau aux autres, qui choisissent **Je participe**.
 - Si une idée réservée est modifiée ou retirée, la personne qui l'offre le voit dans **À offrir**.
 - Une fois donné, on marque le cadeau **Offert** ; la personne qui l'a eu le marque **Reçu**. Aucun des deux ne dévoile une réservation.
 - **Demander des idées** prévient un proche dans l'application, une fois par semaine au plus. Il reçoit aussi une notification s'il l'a acceptée sur son appareil.
 - Plusieurs groupes possibles (famille, belle-famille, amis). Chacun garde une seule liste, visible dans tous ses groupes ; pour chaque idée, on peut choisir ceux qui la voient.
+- **Liste pour un enfant** (ou un proche sans compte) : un parent la remplit, choisit qui la voit, et sait qui offre quoi.
+- Les **prochains anniversaires** s'affichent dans **À offrir**, avec un rappel 2 semaines puis 3 jours avant pour ceux qui l'acceptent.
 - Pas d'adresse e-mail : on entre par un lien d'invitation, puis avec son prénom et un code personnel.
 - Fonctionne dans le navigateur, sur ordinateur et sur téléphone. Les listes déjà chargées restent lisibles sans réseau.
 
@@ -40,11 +43,14 @@ Pour retrouver l'application comme les autres sur un téléphone (l'application 
 
 - **Signaler ou bloquer** se trouve en bas de la liste de chaque personne. Les signalements arrivent dans **Mon profil → Signalements** de la personne qui administre.
 - Chacun peut supprimer son compte sur `/suppression`, avec ou sans l'application installée.
+- La lecture d'un lien (`worker/preview.ts`) n'accepte que des sites publics. Certaines boutiques la refusent : on remplit alors à la main.
 - `/confidentialite` et `/conditions` sont des **projets**, dans `src/pages/Legal.tsx`. Avant une ouverture au public : renseigner `CONTACT`, faire relire les textes, puis passer `DRAFT` à `false`. Toute nouvelle donnée enregistrée doit y être décrite.
 
 ## Notifications
 
 Chacun les accepte une fois par appareil, depuis **Ma liste** ou **Mon profil → Notifications**. Sur iPhone et iPad, il faut d'abord ajouter Bolduc à l'écran d'accueil et l'ouvrir par son icône.
+
+Les rappels d'anniversaire partent chaque matin (`triggers` dans `wrangler.jsonc`). Chacun peut les couper dans **Mon profil → Notifications**.
 
 Elles passent par le service de chaque navigateur (Google, Apple, Mozilla, Microsoft), gratuitement et sans compte à créer. Leur contenu est chiffré.
 

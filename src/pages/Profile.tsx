@@ -1,29 +1,23 @@
 import { useState } from 'react';
 import type { Account } from '../../shared/types.ts';
 import { MIN_CODE } from '../../shared/types.ts';
-import { del, forget, patch, post, refresh, useAction, useApi } from '../api.ts';
-import type { Session } from '../App.tsx';
+import { type Session, del, forget, patch, post, refresh, useAction, useApi } from '../api.ts';
+import { BirthdayField, PaperField, birthdayFrom } from '../fields.tsx';
 import { InstallSection } from '../install.tsx';
 import { LegalLinks } from './Legal.tsx';
 import { BlockedPeople, Reports } from './Safety.tsx';
 import { NotificationsSection, forgetDevice, syncDevice } from '../notifications.tsx';
-import { navigate } from '../router.tsx';
+import { Link, navigate } from '../router.tsx';
 import {
-  CodeField, ConfirmButton, Dialog, Field, PAPERS, Patch, Pending, Problem, ShareLink, notify, onFormSubmit, useTitle,
+  CodeField, ConfirmButton, Dialog, Field, Patch, Pending, Problem, ShareLink, notify, onFormSubmit, useTitle,
 } from '../ui.tsx';
-
-const MONTHS = Array.from({ length: 12 }, (_, month) =>
-  new Intl.DateTimeFormat('fr-FR', { month: 'long', timeZone: 'UTC' }).format(Date.UTC(2000, month, 1)));
-const twoDigits = (value: number) => String(value).padStart(2, '0');
 
 export function Profile({ session: { me } }: { session: Session }) {
   useTitle('Mon profil');
   const { run, busy, error } = useAction();
-  const [month, day] = me.birthday?.split('-') ?? ['', ''];
 
   const save = onFormSubmit(async (values) => {
-    const birthday = values.month || values.day ? `${values.month}-${values.day}` : '';
-    if (await run(() => patch('/me', { name: values.name, birthday, paper: Number(values.paper) }))) notify('Ton profil est à jour.');
+    if (await run(() => patch('/me', { name: values.name, birthday: birthdayFrom(values), paper: Number(values.paper) }))) notify('Ton profil est à jour.');
   });
 
   return (
@@ -32,36 +26,14 @@ export function Profile({ session: { me } }: { session: Session }) {
       <form onSubmit={save}>
         <Field label="Prénom" name="name" required maxLength={40} defaultValue={me.name} autoComplete="off"
           hint="C'est aussi ce que tu tapes pour te connecter." />
-        <fieldset>
-          <legend>Anniversaire</legend>
-          <div className="date">
-            <select name="day" aria-label="Jour" defaultValue={day}>
-              <option value="">Jour</option>
-              {Array.from({ length: 31 }, (_, i) => <option key={i} value={twoDigits(i + 1)}>{i + 1}</option>)}
-            </select>
-            <select name="month" aria-label="Mois" defaultValue={month}>
-              <option value="">Mois</option>
-              {MONTHS.map((name, i) => <option key={name} value={twoDigits(i + 1)}>{name}</option>)}
-            </select>
-          </div>
-        </fieldset>
-        <fieldset>
-          <legend>Ton papier cadeau</legend>
-          <p className="hint">Il habille ta liste, et emballe les cadeaux que tu réserves.</p>
-          <div className="papers">
-            {PAPERS.map((name, paper) => (
-              <label key={name} className={`paper paper-${paper}`} title={name}>
-                <input type="radio" name="paper" value={paper} defaultChecked={paper === me.paper} aria-label={name} />
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <BirthdayField value={me.birthday} />
+        <PaperField legend="Ton papier cadeau" hint="Il habille ta liste, et emballe les cadeaux que tu réserves." value={me.paper} />
         <Problem>{error}</Problem>
         <div className="actions"><button className="primary" disabled={busy}>Enregistrer</button></div>
       </form>
 
       <InstallSection />
-      <NotificationsSection />
+      <NotificationsSection me={me} />
       <ChangeCode name={me.name} />
       <BlockedPeople />
       {me.isAdmin && <SiteInvite />}
@@ -70,6 +42,7 @@ export function Profile({ session: { me } }: { session: Session }) {
 
       <section>
         <button type="button" className="plain" onClick={() => void post('/logout').then(async () => { await forgetDevice(); await forget(); navigate('/'); }, (failure: Error) => notify(failure.message))}>Se déconnecter</button>
+        <Link to="/decouvrir" className="discover-link">Comment marche Bolduc ?</Link>
         <LegalLinks />
       </section>
     </>

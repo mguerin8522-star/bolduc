@@ -59,7 +59,8 @@ export const Privacy = () => (
     <h2>Ce qui est enregistré</h2>
     <ul>
       <li><strong>Ton compte :</strong> ton prénom, ton code sous une forme chiffrée qui ne permet pas de le relire, ton papier cadeau et, si tu le donnes, le jour et le mois de ton anniversaire.</li>
-      <li><strong>Tes listes :</strong> tes idées de cadeaux, avec leur prix, leur lien, leurs précisions et les groupes qui les voient.</li>
+      <li><strong>Tes listes :</strong> tes idées de cadeaux, avec leur prix, leur lien, leur photo, leurs précisions et les groupes qui les voient. Le lieu et la date qu'un téléphone cache dans ses photos sont effacés avant l'envoi.</li>
+      <li><strong>Les listes dont tu t'occupes :</strong> pour un enfant ou un proche sans compte, le prénom, l'anniversaire si tu le donnes, et ses idées de cadeaux.</li>
       <li><strong>Tes échanges :</strong> tes groupes, tes réservations, les idées que tu demandes, les personnes que tu bloques et tes signalements.</li>
       <li><strong>Tes appareils :</strong> si tu actives les notifications, l'adresse technique qui permet de les envoyer.</li>
       <li><strong>Ton adresse IP :</strong> gardée un quart d'heure environ pour limiter les essais de code. L'hébergeur peut aussi la garder quelques jours dans ses journaux techniques.</li>
@@ -67,12 +68,13 @@ export const Privacy = () => (
     <p>Bolduc ne demande ni nom de famille, ni adresse e-mail, ni numéro de téléphone, et n'accède ni à ta position ni à tes contacts.</p>
 
     <h2>À quoi ça sert</h2>
-    <p>Uniquement à faire fonctionner l'application et à la protéger. Les notifications reposent sur ton accord, que tu peux retirer à tout moment dans ton profil.</p>
+    <p>Uniquement à faire fonctionner l'application et à la protéger. Les notifications, rappels d'anniversaire compris, reposent sur ton accord, que tu peux retirer à tout moment dans ton profil.</p>
+    <p>Quand tu colles le lien d'un produit, c'est le serveur de Bolduc qui ouvre la page de la boutique pour y lire le nom, le prix et la photo. Rien sur toi ne lui est transmis.</p>
 
     <h2>Qui voit quoi</h2>
     <ul>
       <li><strong>Les membres de tes groupes</strong> voient ton prénom, ton anniversaire et les idées que tu partages avec leur groupe.</li>
-      <li><strong>Tes réservations</strong> sont visibles des autres membres, jamais de la personne qui recevra le cadeau.</li>
+      <li><strong>Tes réservations</strong> sont visibles des autres membres, jamais de la personne qui recevra le cadeau. Pour la liste d'un enfant, la personne qui s'en occupe les voit.</li>
       <li><strong>La personne qui administre</strong> voit les prénoms, le nom des groupes et les signalements, avec l'idée concernée. Elle gère aussi la base de données.</li>
       <li><strong>Cloudflare</strong> héberge l'application et ses données. Google, Apple, Mozilla ou Microsoft acheminent les notifications, dont le contenu est chiffré. Ces entreprises peuvent traiter des données hors de l'Union européenne.</li>
     </ul>
@@ -92,7 +94,7 @@ export const Privacy = () => (
     <p>Tu peux consulter et corriger tes informations dans l'application, et <Link to="/suppression">supprimer ton compte</Link> toi-même. Pour obtenir une copie de tes données, limiter leur utilisation ou t'y opposer, contacte la personne responsable. Tu peux aussi adresser une réclamation à la CNIL, sur <a href="https://www.cnil.fr" target="_blank" rel="noreferrer">cnil.fr</a>.</p>
 
     <h2>Enfants</h2>
-    <p>Avant 15 ans, il faut l'accord d'un parent pour créer un compte.</p>
+    <p>Avant 15 ans, il faut l'accord d'un parent pour créer un compte. Un parent peut aussi tenir la liste d'un enfant sans lui créer de compte : il choisit les groupes qui la voient, et peut la supprimer à tout moment.</p>
   </Paper>
 );
 
@@ -108,15 +110,16 @@ export const Terms = () => (
       <li>Utilise un prénom sous lequel tes proches te reconnaissent, sans te faire passer pour quelqu'un d'autre.</li>
       <li>Garde ton code pour toi : il donne accès à ta liste et à tes réservations.</li>
       <li>Avant 15 ans, demande l'accord d'un parent.</li>
+      <li>Ne tiens la liste de quelqu'un que si tu es son parent ou s'il est d'accord.</li>
     </ul>
 
     <h2>Ce qui est interdit</h2>
-    <p>Dans les listes, les précisions, les prénoms et les noms de groupes, il est interdit de publier :</p>
+    <p>Dans les listes, les photos, les précisions, les prénoms et les noms de groupes, il est interdit de publier :</p>
     <ul>
       <li>des insultes, des menaces, du harcèlement ou des propos haineux ;</li>
       <li>des contenus sexuels, violents ou choquants ;</li>
       <li>tout contenu qui sexualise, exploite ou met en danger des enfants. Il est supprimé et signalé aux autorités ;</li>
-      <li>des informations privées sur une personne sans son accord ;</li>
+      <li>des informations privées ou des photos d'une personne sans son accord ;</li>
       <li>des liens frauduleux, de la publicité, ou des objets et services illégaux.</li>
     </ul>
 
@@ -162,7 +165,8 @@ export function Deletion({ home }: { home?: Home }) {
       <p>La suppression est immédiate et définitive. Sont effacés :</p>
       <ul>
         <li>ton prénom, ton anniversaire et ton code ;</li>
-        <li>ta liste et toutes tes idées ;</li>
+        <li>ta liste, toutes tes idées et leurs photos ;</li>
+        <li>les listes dont tu t'occupes pour un enfant ou un proche ;</li>
         <li>tes réservations, qui redeviennent libres pour les autres.</li>
       </ul>
       <p>Les groupes que tu gères passent au membre le plus ancien. Des sauvegardes techniques de l'hébergeur peuvent subsister jusqu'à 30 jours.</p>

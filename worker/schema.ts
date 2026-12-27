@@ -149,6 +149,19 @@ export const MIGRATIONS = [
   );
   CREATE INDEX reports_by_person ON reports(person_id);
   `,
+  // Coups de cœur, photos, listes gérées pour quelqu'un sans compte, et rappels d'anniversaire.
+  `
+  ALTER TABLE items ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0;
+  CREATE TABLE photos (
+    item_id TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+    data BLOB NOT NULL,
+    added_at INTEGER NOT NULL
+  );
+  -- Rempli : un enfant, ou un proche sans compte. Personne ne peut se connecter à sa place.
+  ALTER TABLE people ADD COLUMN managed_by TEXT REFERENCES people(id) ON DELETE CASCADE;
+  ALTER TABLE people ADD COLUMN reminders INTEGER NOT NULL DEFAULT 0;
+  CREATE INDEX people_by_manager ON people(managed_by);
+  `,
 ];
 
 export function migrate(storage: DurableObjectStorage) {

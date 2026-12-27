@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import type { PersonList, ReservableItem, Reservation } from '../../shared/types.ts';
-import { del, post, preview, useAction, useApi } from '../api.ts';
-import type { Session } from '../App.tsx';
-import { birthdaySoon, formatBirthday, formatDay, people, plural } from '../format.ts';
-import { ItemDetails } from '../ItemDetails.tsx';
+import type { PersonList, ReservableItem } from '../../shared/types.ts';
+import { type Session, post, useAction, useApi } from '../api.ts';
+import { birthdaySoon, formatBirthday, formatDay, plural } from '../format.ts';
 import { Link } from '../router.tsx';
-import { ReportOrBlock } from './Safety.tsx';
+import { useSorted } from '../sort.tsx';
 import { Icon, Parcel, Pending, Problem, notify, useTitle } from '../ui.tsx';
+import { ManagedList } from './Children.tsx';
+import { ReportOrBlock } from './Safety.tsx';
+import { Wish } from './Wish.tsx';
 
 export function PersonPage({ session, id }: { session: Session; id: string }) {
   const { data: person, error } = useApi<PersonList>(`/people/${id}`);
@@ -15,6 +16,7 @@ export function PersonPage({ session, id }: { session: Session; id: string }) {
   if (!person || error?.status === 404) return <>{back}<Pending error={error} /></>;
 
   const soon = birthdaySoon(person.birthday);
+  const managed = person.managedBy?.id === session.me.id;
   return (
     <>
       {back}
@@ -23,9 +25,36 @@ export function PersonPage({ session, id }: { session: Session; id: string }) {
           ? <>Anniversaire le {formatBirthday(person.birthday)}{soon && `, ${soon}`}</>
           : plural(person.items.length, 'idée')}
       </Parcel>
-      {!!person.items.length && <p className="hint">{person.name} ne voit pas les réservations. Avec « À plusieurs », d'autres peuvent participer au même cadeau.</p>}
+      {managed ? <ManagedList session={session} person={person} /> : <OtherList session={session} person={person} />}
+    </>
+  );
+}
+
+/** Quelqu'un d'autre s'en charge entièrement : je ne peux plus rien y faire. */
+const isTaken = ({ reservation }: ReservableItem) => !!reservation && !reservation.mine && (!reservation.shared || reservation.given);
+
+function OtherList({ session, person }: { session: Session; person: PersonList }) {
+  const { name, managedBy } = person;
+  const { sorted, select } = useSorted(person.items);
+  const [free, setFree] = useState(false);
+  const shown = free ? sorted.filter((item) => !isTaken(item)) : sorted;
+  return (
+    <>
+      {managedBy && <p>{managedBy.name} s'occupe de cette liste.</p>}
+      {!!person.items.length && (
+        <p className="hint">{managedBy ? `${managedBy.name} voit les réservations, pour éviter les doublons.` : `${name} ne voit pas les réservations.`} Avec « À plusieurs », d'autres peuvent participer au même cadeau.</p>
+      )}
+      {select && (
+        <div className="sorting">
+          {select}
+          {(free || person.items.some(isTaken)) && (
+            <label className="check"><input type="checkbox" checked={free} onChange={(event) => setFree(event.target.checked)} />Cacher les cadeaux déjà pris</label>
+          )}
+        </div>
+      )}
+      {!!person.items.length && !shown.length && <p className="empty">Tout est déjà pris par les autres.</p>}
       <ul className="items">
-        {person.items.map((item) => <Wish key={item.id} item={item} personId={id} me={session.me} />)}
+        {shown.map((item) => <Wish key={item.id} item={item} personId={person.id} me={session.me} />)}
       </ul>
       <AskIdeas person={person} />
       <ReportOrBlock person={person} />
@@ -34,12 +63,16 @@ export function PersonPage({ session, id }: { session: Session; id: string }) {
 }
 
 /** Présent même quand la liste est pleine : demander ne doit pas laisser deviner que tout est réservé. */
-function AskIdeas({ person: { id, name, items, askedAt } }: { person: PersonList }) {
+function AskIdeas({ person: { id, name: listName, managedBy, items, askedAt } }: { person: PersonList }) {
+  // Pour un enfant, on s'adresse à la personne qui s'occupe de sa liste.
+  const name = managedBy?.name ?? listName;
   const { run, busy, error } = useAction();
   const [notified, setNotified] = useState<boolean>();
   const [shown, setShown] = useState(false);
   const empty = !items.length;
-  const message = `Coucou ${name} ! Note tes idées de cadeaux sur Bolduc, ça nous aidera à te faire plaisir. ${location.origin}`;
+  const message = managedBy
+    ? `Coucou ${name} ! Note des idées de cadeaux pour ${listName} sur Bolduc, ça nous aidera. ${location.origin}/listes/${id}`
+    : `Coucou ${name} ! Note tes idées de cadeaux sur Bolduc, ça nous aidera à te faire plaisir. ${location.origin}`;
 
   const ask = () => run(async () => setNotified((await post<{ notified: boolean }>(`/people/${id}/ask`)).notified));
   async function write() {
@@ -60,7 +93,7 @@ function AskIdeas({ person: { id, name, items, askedAt } }: { person: PersonList
     : `C'est demandé : ${name} le verra en ouvrant Bolduc. Aucune notification n'a pu partir, un message peut aider.`;
   return (
     <section className="ask">
-      {empty && !askedAt && <p className="empty">Pas encore d'idée dans la liste de {name}.</p>}
+      {empty && !askedAt && <p className="empty">Pas encore d'idée dans la liste de {listName}.</p>}
       <div role="status">{askedAt && <p>{outcome}</p>}</div>
       {askedAt
         ? <button type="button" className="plain" onClick={() => void write()}>Envoyer aussi un message</button>
@@ -68,65 +101,5 @@ function AskIdeas({ person: { id, name, items, askedAt } }: { person: PersonList
       {shown && <p className="notice">{message}</p>}
       <Problem>{error}</Problem>
     </section>
-  );
-}
-
-/** Qui offre, en quelques mots. */
-function status({ mine, shared, given, by, others, hidden }: Reservation) {
-  if (given) return mine ? (shared ? 'Offert, avec toi' : "Tu l'as offert") : by && !shared ? `Offert par ${by.name}` : 'Déjà offert';
-  if (!shared) return mine ? "Tu l'offres" : by ? `${by.name} l'offre` : 'Déjà réservé';
-  const together = people(others, hidden);
-  if (mine) return together ? `Tu participes, avec ${together}` : 'Tu participes, ouvert à plusieurs';
-  return `À plusieurs, avec ${together}`;
-}
-
-function Wish({ item, personId, me }: { item: ReservableItem; personId: string; me: Session['me'] }) {
-  const { run, busy, error } = useAction();
-  const { reservation } = item;
-  const path = `/items/${item.id}/reservation`;
-  const open = !reservation || (reservation.shared && !reservation.mine);
-  const joining = !!reservation && open;
-
-  /** L'écran change dès l'appui ; le serveur confirme ensuite. */
-  const show = (next: Reservation | null) => () =>
-    preview<PersonList>(`/people/${personId}`, (list) => ({
-      ...list, items: list.items.map((other) => (other.id === item.id ? { ...other, reservation: next } : other)),
-    }));
-  const alone: Reservation = { mine: true, shared: false, given: false, by: me, others: [], hidden: 0 };
-  function toggle() {
-    if (!open) {
-      const left = reservation!.others.length + reservation!.hidden;
-      return run(() => del(path), show(left ? { ...reservation!, mine: false, by: null } : null));
-    }
-    return run(() => post(path, { shared: joining }), show(reservation ? { ...reservation, mine: true, by: me } : alone));
-  }
-
-  const wrapping = reservation ? `wrapped paper paper-${reservation.by?.paper ?? 'plain'}` : '';
-  return (
-    <li className={`item-shell ${wrapping}`}>
-      <div className="item">
-        <ItemDetails item={item} />
-        <div className="item-actions">
-          <strong role="status">{reservation && status(reservation)}</strong>
-          {/* Le même bouton change de rôle, pour ne pas perdre sa place au clavier. */}
-          {!reservation?.given && (open || reservation?.mine) && (
-            <button
-              type="button" className={open ? 'primary' : 'quiet'} aria-disabled={busy}
-              onClick={() => void toggle()}
-              aria-label={joining ? `Je participe : ${item.title}` : open ? `Je l'offre : ${item.title}` : `Annuler, ne plus offrir ${item.title}`}
-            >
-              {joining ? 'Je participe' : open ? "Je l'offre" : 'Annuler'}
-            </button>
-          )}
-          {!reservation?.given && (!reservation || (reservation.mine && !reservation.shared)) && (
-            <button type="button" className="quiet" aria-disabled={busy} onClick={() => void run(() => post(path, { shared: true }), show({ ...alone, shared: true }))}
-              aria-label={`Offrir à plusieurs : ${item.title}`}>
-              À plusieurs
-            </button>
-          )}
-        </div>
-        <Problem>{error}</Problem>
-      </div>
-    </li>
   );
 }

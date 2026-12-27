@@ -19,7 +19,11 @@ export class Store extends DurableObject<Env> {
   }
 
   override fetch(request: Request) {
-    return this.#api.fetch(request);
+    return this.#api.app.fetch(request);
+  }
+
+  remindBirthdays() {
+    return this.#api.remindBirthdays();
   }
 }
 
@@ -27,5 +31,9 @@ export default {
   fetch(request, env) {
     if (!new URL(request.url).pathname.startsWith('/api/')) return new Response(null, { status: 404 });
     return env.STORE.get(env.STORE.idFromName('principal')).fetch(request);
+  },
+  /** Tous les matins, voir « triggers » dans wrangler.jsonc. */
+  async scheduled(_event, env) {
+    await env.STORE.get(env.STORE.idFromName('principal')).remindBirthdays();
   },
 } satisfies ExportedHandler<Env>;

@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from 'react';
-import { get, post, refresh } from './api.ts';
+import { type Session, get, patch, post, refresh, useAction } from './api.ts';
 import { isApple, isInstalled, useShowsInstall } from './install.tsx';
 import { navigate } from './router.tsx';
 import { Icon, Problem } from './ui.tsx';
@@ -59,7 +59,10 @@ async function enable() {
     return pushManager.subscribe(options);
   });
   await register(subscription);
+  // Annoncé juste avant l'activation ; se décoche ensuite dans le profil.
+  await patch('/me/reminders', { on: true });
   setState('actif');
+  await refresh();
 }
 
 async function disable() {
@@ -123,23 +126,36 @@ export function NotificationsCard() {
   return (
     <aside className="callout" aria-labelledby="prevenir">
       <div className="dialog-head">
-        <h2 id="prevenir">Être prévenu quand on attend tes idées</h2>
+        <h2 id="prevenir">Être prévenu au bon moment</h2>
         <button type="button" className="quiet square" aria-label="Masquer" onClick={dismiss}><Icon name="close" /></button>
       </div>
-      <p>Une notification, seulement quand un proche te demande des idées de cadeaux.</p>
+      <p>Seulement quand un proche te demande des idées, puis 2 semaines et 3 jours avant chaque anniversaire.</p>
       <Switch primary action={enable}>Activer les notifications</Switch>
     </aside>
   );
 }
 
-export function NotificationsSection() {
+function RemindersSwitch({ on }: { on: boolean }) {
+  const { run, busy, error } = useAction();
+  return (
+    <>
+      <label className="check">
+        <input type="checkbox" checked={on} disabled={busy} onChange={(event) => { const next = event.target.checked; void run(() => patch('/me/reminders', { on: next })); }} />
+        Me rappeler les anniversaires, 2 semaines puis 3 jours avant
+      </label>
+      <Problem>{error}</Problem>
+    </>
+  );
+}
+
+export function NotificationsSection({ me }: { me: Session['me'] }) {
   const current = useNotifications();
   if (current === 'inconnu') return null;
   return (
     <section>
       <h2>Notifications</h2>
-      {current === 'actif' && <><p>Cet appareil te prévient quand un proche te demande des idées.</p><Switch action={disable}>Désactiver sur cet appareil</Switch></>}
-      {current === 'inactif' && <><p>Sois prévenu sur cet appareil quand un proche te demande des idées.</p><Switch action={enable}>Activer les notifications</Switch></>}
+      {current === 'actif' && <><p>Cet appareil te prévient quand un proche te demande des idées.</p><RemindersSwitch on={me.reminders} /><Switch action={disable}>Désactiver sur cet appareil</Switch></>}
+      {current === 'inactif' && <><p>Sois prévenu sur cet appareil quand un proche te demande des idées, et avant chaque anniversaire.</p><Switch action={enable}>Activer les notifications</Switch></>}
       {current === 'refusé' && <p>Les notifications de Bolduc sont bloquées sur cet appareil. Pour les recevoir, autorise-les dans les réglages du navigateur ou du téléphone, puis rouvre Bolduc.</p>}
       {current === 'ailleurs' && <p>Sur iPhone et iPad, elles ne marchent que depuis l'écran d'accueil : installe Bolduc comme indiqué ci-dessus, ouvre-le par son icône, puis reviens ici.</p>}
       {current === 'impossible' && <p>Ce navigateur ne permet pas de recevoir les notifications.</p>}

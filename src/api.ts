@@ -3,6 +3,8 @@ import type { Home } from '../shared/types.ts';
 import { dropCopies, readCopy, saveCopy } from './copies.ts';
 import { dropAllDrafts } from './drafts.ts';
 
+export type Session = Extract<Home, { state: 'in' }>;
+
 export class ApiFailure extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -91,9 +93,16 @@ function tidyCopies(home: Home) {
     dropCopies();
     dropAllDrafts();
   }
-  const visible = new Set(home.groups.flatMap((group) => group.members.filter((member) => !member.apart).map((member) => `/people/${member.id}`)));
-  dropCopies((path) => !path.startsWith('/people/') || visible.has(path));
+  const visible = new Set(listsOf(home));
+  dropCopies((path) => !/^\/(people|children)\//.test(path) || visible.has(path));
 }
+
+/** Les adresses de toutes les listes que cette personne peut ouvrir, à part la sienne. */
+const listsOf = (home: Session) => [
+  ...home.children.flatMap(({ id }) => [`/people/${id}`, `/children/${id}/items`]),
+  ...new Set(home.groups.flatMap((group) => group.members)
+    .filter((member) => !member.apart && member.id !== home.me.id && member.managedBy?.id !== home.me.id).map((member) => `/people/${member.id}`)),
+];
 
 /** Recharge tout ce qui est affiché. */
 export const refresh = () =>
@@ -134,10 +143,8 @@ let preparedAt = 0;
 export async function prepare(home: Home) {
   if (home.state !== 'in' || Date.now() - preparedAt < 30 * 60 * 1000) return;
   preparedAt = Date.now();
-  const others = new Set(home.groups.flatMap((group) => group.members.filter((member) => !member.apart).map((member) => member.id)));
-  others.delete(home.me.id);
   // L'une après l'autre, pour ne pas gêner ce que la personne est en train de faire.
-  for (const path of ['/items', '/gifts', ...[...others].map((id) => `/people/${id}`)]) {
+  for (const path of ['/items', '/gifts', ...listsOf(home)]) {
     if (!cache.get(path)?.mounted) await load(path);
   }
 }

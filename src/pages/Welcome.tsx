@@ -2,12 +2,12 @@ import { type ReactNode, useState } from 'react';
 import type { Home, Invite } from '../../shared/types.ts';
 import { MIN_CODE } from '../../shared/types.ts';
 import { forget, post, useAction, useApi } from '../api.ts';
-import { navigate } from '../router.tsx';
+import { Link, navigate } from '../router.tsx';
 import { Agreement, LegalLinks } from './Legal.tsx';
 import { CodeField, Field, Pending, Problem, onFormSubmit, useTitle } from '../ui.tsx';
 
 /** Écrans hors connexion : une étiquette posée sur un grand paquet. */
-function Cover({ title, paper = 0, children }: { title: string; paper?: number; children: ReactNode }) {
+export function Cover({ title, paper = 0, children }: { title: string; paper?: number; children: ReactNode }) {
   useTitle(title);
   return (
     <main className={`cover paper paper-${paper}`}>
@@ -28,7 +28,7 @@ const NEW_CODE_HINT = `${MIN_CODE} caractères minimum. Il te servira sur tes au
 export function Setup() {
   const { run, busy, error } = useAction();
   const submit = onFormSubmit(async (values) => {
-    await run(async () => { await post('/setup', values); await forget(); navigate('/'); });
+    await run(async () => { await post('/setup', values); await forget(); navigate('/decouvrir', { replace: true }); });
   });
   return (
     <Cover title="Prépare vos listes de cadeaux">
@@ -64,6 +64,7 @@ export const Login = () => (
   <Cover title="Te revoilà">
     <LoginForm />
     <p className="hint">Code oublié ? La personne qui administre l'application peut t'envoyer un lien pour en choisir un autre. Première visite ? Il te faut un lien d'invitation.</p>
+    <Link to="/decouvrir" className="discover-link">Comment marche Bolduc ?</Link>
   </Cover>
 );
 
@@ -85,7 +86,7 @@ export function Invitation({ token, home }: { token: string; home: Exclude<Home,
     await run(async () => { 
       await post(`/invites/${token}/register`, values);
       await forget();
-      navigate('/', { replace: true });
+      navigate('/decouvrir', { replace: true });
      });
   });
   const title = invite.id ? `Rejoins «\u00a0${invite.groupName}\u00a0» sur Bolduc` : `${invite.ownerName} t'invite sur Bolduc`;

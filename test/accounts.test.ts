@@ -98,7 +98,7 @@ test('supprimer un compte retire ses idées et ses réservations', async () => {
 test('les idées sont nettoyées et vérifiées', async () => {
   const id = await addItem(marie, '  Livre   de cuisine ', { url: 'www.librairie.fr/livre', price: '24,90 €', note: 'Broché' });
   const item = (await marie.get('/items')).body.find((i: any) => i.id === id);
-  assert.deepEqual(item, { id, title: 'Livre de cuisine', url: 'https://www.librairie.fr/livre', priceCents: 2490, note: 'Broché', received: false, groups: null });
+  assert.deepEqual(item, { id, title: 'Livre de cuisine', url: 'https://www.librairie.fr/livre', priceCents: 2490, note: 'Broché', favorite: false, photo: null, received: false, groups: null });
   for (const bad of [{ title: '' }, { title: 'x', url: 'javascript:alert(1)' }, { title: 'x', url: 'pas un lien' }, { title: 'x', price: 'cher' }]) {
     assert.equal((await marie.post('/items', bad)).status, 400, JSON.stringify(bad));
   }

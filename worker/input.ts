@@ -1,4 +1,4 @@
-import { MIN_CODE, PAPER_COUNT, REPORT_REASONS } from '../shared/types.ts';
+import { MAX_PHOTO_BYTES, MIN_CODE, PAPER_COUNT, REPORT_REASONS } from '../shared/types.ts';
 
 /** Erreur dont le message est destiné à être affiché tel quel. */
 export class UserError extends Error {
@@ -48,6 +48,18 @@ export function readItem(body: Body) {
     priceCents: readPrice(body.price),
     note: readNote(body.note),
   };
+}
+
+/** Une photo déjà réduite par l'appareil. null : l'enlever. undefined : ne rien changer. */
+export function readPhoto(value: unknown): Uint8Array<ArrayBuffer> | null | undefined {
+  if (value === undefined || value === null) return value;
+  const [, data] = (typeof value === 'string' && value.length < MAX_PHOTO_BYTES * 1.4 && value.match(/^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/)) || [];
+  let bytes: Uint8Array<ArrayBuffer> | undefined;
+  try { bytes = data ? Uint8Array.from(atob(data), (c) => c.charCodeAt(0)) : undefined; } catch { /* Refusée juste après. */ }
+  if (!bytes || bytes.length > MAX_PHOTO_BYTES || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
+    throw new UserError(400, "Cette photo n'a pas pu être enregistrée. Essaie avec une autre.");
+  }
+  return bytes;
 }
 
 /** Les groupes qui verront l'idée. null : tous. undefined : ne rien changer. */

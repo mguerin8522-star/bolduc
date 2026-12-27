@@ -1,6 +1,5 @@
 import type { Member } from '../../shared/types.ts';
-import { del, patch, post, refresh, useAction } from '../api.ts';
-import type { Session } from '../App.tsx';
+import { type Session, del, patch, post, refresh, useAction } from '../api.ts';
 import { people } from '../format.ts';
 import { Link, navigate } from '../router.tsx';
 import { ConfirmButton, Field, Icon, Patch, Problem, ShareLink, notify, onFormSubmit, useTitle } from '../ui.tsx';
@@ -43,7 +42,7 @@ export function GroupPage({ session, id }: { session: Session; id: string }) {
 
       <section>
         <h2>Membres</h2>
-        {isOwner && group.members.length > 1 && (
+        {isOwner && group.members.some((member) => !member.managedBy && member.id !== me.id) && (
           <p className="hint">Coche « Peut inviter » pour qu'un membre puisse envoyer le lien du groupe à d'autres personnes.</p>
         )}
         <ul className="members">
@@ -52,14 +51,18 @@ export function GroupPage({ session, id }: { session: Session; id: string }) {
               <Patch paper={member.paper} name={member.name} />
               <span className="row-text">
                 <strong>{member.id === me.id ? `${member.name} (toi)` : member.name}</strong>
-                {member.id === group.ownerId ? <small>Gère le groupe</small> : member.canInvite && !isOwner && <small>Peut inviter</small>}
+                {member.managedBy ? <small>Liste tenue par {member.managedBy.id === me.id ? 'toi' : member.managedBy.name}</small>
+                  : member.id === group.ownerId ? <small>Gère le groupe</small> : member.canInvite && !isOwner && <small>Peut inviter</small>}
               </span>
               {isOwner && member.id !== me.id && (
                 <span className="row-actions">
-                  <InviteSwitch groupId={id} member={member} />
+                  {!member.managedBy && <InviteSwitch groupId={id} member={member} />}
                   <ConfirmButton label="Retirer" title={`Retirer ${member.name} ?`} confirm={`Retirer ${member.name}`}
                     action={async () => { await del(`/groups/${id}/members/${member.id}`); await refresh(); }}>
-                    {member.name} ne verra plus les listes de ce groupe. Ses réservations dans ce groupe seront annulées.
+                    {member.managedBy
+                      ? `Ce groupe ne verra plus la liste de ${member.name}, et les réservations qu'il y a faites seront annulées.`
+                      : `${member.name} ne verra plus les listes de ce groupe. Ses réservations dans ce groupe seront annulées.`}
+                    {group.members.some((other) => other.managedBy?.id === member.id) && ` Les listes tenues par ${member.name} partent aussi.`}
                     {member.canInvite && ' Pense aussi à changer le lien du groupe, au cas où il aurait été copié.'}
                   </ConfirmButton>
                 </span>
@@ -83,8 +86,8 @@ export function GroupPage({ session, id }: { session: Session; id: string }) {
       <section>
         <ConfirmButton label="Quitter le groupe" title={`Quitter « ${group.name} » ?`} confirm="Quitter le groupe"
           action={async () => { await del(`/groups/${id}/members/${me.id}`); navigate('/listes'); await refresh(); }}>
-          {group.members.length === 1
-            ? "Il n'y a plus que toi : le groupe sera supprimé. Ta liste est conservée."
+          {!group.members.some((member) => !member.managedBy && member.id !== me.id)
+            ? "Tu es la seule personne avec un compte ici : le groupe sera supprimé. Ta liste est conservée."
             : 'Tu ne verras plus ses listes et tes réservations dans ce groupe seront annulées. Ta liste est conservée.'}
         </ConfirmButton>
       </section>

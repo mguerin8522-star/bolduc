@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import type { Member } from '../../shared/types.ts';
-import { post, useAction } from '../api.ts';
-import type { Session } from '../App.tsx';
+import { type Session, post, useAction } from '../api.ts';
 import { birthdaySoon, plural } from '../format.ts';
 import { Link, navigate } from '../router.tsx';
 import { Dialog, Field, Icon, Patch, Problem, onFormSubmit } from '../ui.tsx';
+import { Children } from './Children.tsx';
 
 /** Les proches, groupe par groupe. Colonne de gauche sur ordinateur, page entière sur téléphone. */
 export function Lists({ session }: { session: Session }) {
@@ -12,15 +12,16 @@ export function Lists({ session }: { session: Session }) {
   return (
     <>
       {session.groups.map((group) => {
-        const others = group.members.filter((member) => member.id !== session.me.id && !member.apart);
+        // Les listes dont je m'occupe ont leur propre place, plus bas.
+        const others = group.members.filter((member) => member.id !== session.me.id && member.managedBy?.id !== session.me.id);
         return (
           <section className="group" key={group.id}>
             <div className="group-head">
               <h2>{group.name}</h2>
               <Link to={`/groupes/${group.id}`} aria-label={`Gérer le groupe ${group.name}`}>Gérer</Link>
             </div>
-            {others.map((member) => <MemberRow key={member.id} member={member} />)}
-            {group.members.length === 1 && (
+            {others.filter((member) => !member.apart).map((member) => <MemberRow key={member.id} member={member} />)}
+            {!others.length && (
               <p className="hint">
                 Il n'y a que toi ici. {group.inviteToken && <Link to={`/groupes/${group.id}`}>Inviter des proches</Link>}
               </p>
@@ -30,6 +31,7 @@ export function Lists({ session }: { session: Session }) {
       })}
       {!session.groups.length && <p className="hint">Tu n'es dans aucun groupe. Crée le tien, ou ouvre un lien d'invitation.</p>}
       <button type="button" className="quiet" onClick={() => setCreating(true)}><Icon name="plus" />Nouveau groupe</button>
+      <Children session={session} />
       {creating && <NewGroup onClose={() => setCreating(false)} />}
     </>
   );
@@ -47,6 +49,7 @@ function MemberRow({ member }: { member: Member }) {
       <span className="row-text">
         <strong>{member.name}</strong>
         <small>{status}</small>
+        {member.managedBy && <small>Liste tenue par {member.managedBy.name}</small>}
         {soon && <small className="soon">Anniversaire {soon}</small>}
       </span>
     </Link>

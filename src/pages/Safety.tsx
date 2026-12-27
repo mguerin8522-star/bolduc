@@ -10,13 +10,17 @@ export function ReportOrBlock({ person }: { person: PersonList }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className="quiet discreet" onClick={() => setOpen(true)}>Signaler ou bloquer {person.name}</button>
+      <button type="button" className="quiet discreet" onClick={() => setOpen(true)}>
+        {person.managedBy ? `Signaler cette liste, ou bloquer ${person.managedBy.name}` : `Signaler ou bloquer ${person.name}`}
+      </button>
       {open && <SafetyDialog person={person} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function SafetyDialog({ person: { id, name, items, isAdmin }, onClose }: { person: PersonList; onClose: () => void }) {
+function SafetyDialog({ person: { id, name: listName, managedBy, items, isAdmin }, onClose }: { person: PersonList; onClose: () => void }) {
+  // Pour un enfant, il s'agit de la personne qui s'occupe de sa liste.
+  const name = managedBy?.name ?? listName;
   const report = useAction();
   const block = useAction();
 
@@ -48,7 +52,7 @@ function SafetyDialog({ person: { id, name, items, isAdmin }, onClose }: { perso
           <div className="field">
             <label htmlFor="signaler-idee">À propos de</label>
             <select id="signaler-idee" name="itemId">
-              <option value="">{name} ou sa liste en général</option>
+              <option value="">{managedBy ? `La liste de ${listName} en général` : `${name} ou sa liste en général`}</option>
               {items.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
             </select>
           </div>
@@ -62,7 +66,7 @@ function SafetyDialog({ person: { id, name, items, isAdmin }, onClose }: { perso
       </form>
       <section>
         <h3>Bloquer</h3>
-        <p className="hint">Vos listes deviennent invisibles l'une pour l'autre, et les réservations entre vous sont annulées. {name} ne reçoit aucun message. Tu peux revenir en arrière dans ton profil.</p>
+        <p className="hint">Vos listes deviennent invisibles l'une pour l'autre{managedBy && ` (celle de ${listName} aussi)`}, et les réservations entre vous sont annulées. {name} ne reçoit aucun message. Tu peux revenir en arrière dans ton profil.</p>
         <Problem>{block.error}</Problem>
         <div className="actions"><button type="button" className="plain danger" disabled={block.busy} onClick={() => void cut()}>Bloquer {name}</button></div>
       </section>
@@ -105,8 +109,9 @@ export function Reports() {
         {reports?.map(({ id, from, person, reason, details, at, item }) => (
           <li className="item report" key={id}>
             <h3>{REPORT_REASONS[reason]}</h3>
-            <p>{from ?? 'Un compte supprimé depuis'} a signalé <strong>{person.name}</strong> {formatDay(at)}.</p>
+            <p>{from ?? 'Un compte supprimé depuis'} a signalé <strong>{person.name}</strong>{person.manager && ` (liste tenue par ${person.manager})`} {formatDay(at)}.</p>
             {details && <p>« {details} »</p>}
+            {item?.photo && <img className="photo-large" src={`/api/accounts/reports/${id}/photo`} alt="Photo de l'idée signalée" loading="lazy" />}
             {item && (
               <p className="notice">
                 Idée concernée : « {item.title} »{item.note && `, ${item.note}`}{item.url && <>, lien vers {siteName(item.url)}</>}.

@@ -33,6 +33,12 @@ export async function startApp(vars: Record<string, string> = {}) {
       patch: (path: string, body: unknown) => call('PATCH', path, body),
       del: (path: string) => call('DELETE', path),
       home: async () => (await call('GET', '/home')).body,
+      /** Pour ce qui n'est pas du JSON, comme une photo. */
+      raw: async (path: string) => {
+        const response = await server.fetch(`${ORIGIN}/api${path}`, { headers: { cookie } });
+        await response.arrayBuffer();
+        return { type: response.headers.get('content-type'), cache: response.headers.get('cache-control') };
+      },
     };
   }
   /** Coupe et relance l'application en gardant ses données, comme après une mise à jour. */

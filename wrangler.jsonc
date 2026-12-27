@@ -17,6 +17,8 @@
   "durable_objects": {
     "bindings": [{ "name": "STORE", "class_name": "Store" }]
   },
+  // Rappels d'anniversaire : 8 h UTC, soit 9 h ou 10 h à Paris.
+  "triggers": { "crons": ["0 8 * * *"] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Store"] }],
   "observability": { "enabled": true }
 }

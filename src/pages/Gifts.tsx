@@ -1,11 +1,14 @@
-import type { Gift } from '../../shared/types.ts';
-import { del, post, useAction, useApi } from '../api.ts';
-import { formatPrice, people, siteName } from '../format.ts';
+import type { Gift, Member } from '../../shared/types.ts';
+import { type Session, del, post, useAction, useApi } from '../api.ts';
+import { daysUntil, formatBirthday, formatPrice, inDays, people, plural, siteName } from '../format.ts';
 import { ItemDetails } from '../ItemDetails.tsx';
 import { Link } from '../router.tsx';
 import { Patch, Pending, Problem, useTitle } from '../ui.tsx';
 
-export function Gifts() {
+/** Assez tôt pour s'organiser, sans afficher toute l'année. */
+const AHEAD = 60;
+
+export function Gifts({ session }: { session: Session }) {
   useTitle('À offrir');
   const { data: gifts, error } = useApi<Gift[]>('/gifts');
   const todo = gifts?.filter((gift) => !gift.reservation.given);
@@ -13,6 +16,7 @@ export function Gifts() {
   return (
     <>
       <h1>À offrir</h1>
+      <Birthdays session={session} gifts={todo ?? []} />
       {!gifts && <Pending error={error} />}
       {todo?.length === 0 && (
         <p className="empty">
@@ -27,6 +31,36 @@ export function Gifts() {
         </details>
       )}
     </>
+  );
+}
+
+function Birthdays({ session: { me, groups, children }, gifts }: { session: Session; gifts: Gift[] }) {
+  const everyone = new Map<string, Pick<Member, 'id' | 'name' | 'paper' | 'birthday' | 'free' | 'ideas'>>();
+  for (const member of [...children, ...groups.flatMap((group) => group.members)]) {
+    // Dans deux groupes, une même personne peut montrer plus d'idées dans l'un que dans l'autre.
+    if (member.id !== me.id && !('apart' in member) && (everyone.get(member.id)?.ideas ?? -1) < member.ideas) everyone.set(member.id, member);
+  }
+  const soon = [...everyone.values()].flatMap((person) => (person.birthday ? [{ ...person, days: daysUntil(person.birthday) }] : []))
+    .filter(({ days }) => days <= AHEAD).sort((a, b) => a.days - b.days);
+  if (!soon.length) return null;
+  return (
+    <section className="group">
+      <div className="group-head"><h2>Prochains anniversaires</h2></div>
+      {soon.map(({ id, name, paper, birthday, days, free, ideas }) => {
+        const planned = gifts.filter((gift) => gift.person.id === id).map((gift) => gift.title);
+        return (
+          <Link to={`/listes/${id}`} className="row" key={id}>
+            <Patch paper={paper} name={name} />
+            <span className="row-text">
+              <strong>{name}</strong>
+              <small>Le {formatBirthday(birthday!)}, {inDays(days)}</small>
+              <small className={planned.length ? undefined : 'soon'}>{planned.length ? `Tu as prévu : ${people(planned, 0)}`
+                : free ? plural(free, 'idée libre', 'idées libres') : ideas ? 'Tout est déjà réservé' : "Pas encore d'idée"}</small>
+            </span>
+          </Link>
+        );
+      })}
+    </section>
   );
 }
 
