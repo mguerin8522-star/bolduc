@@ -11,14 +11,16 @@
   "assets": {
     "directory": "./dist",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*", "/.well-known/assetlinks.json"]
   },
   // Toutes les données vivent dans un seul objet SQLite, créé au premier déploiement.
   "durable_objects": {
     "bindings": [{ "name": "STORE", "class_name": "Store" }]
   },
   // À remplir avant l'ouverture. Tant qu'il en manque un, personne ne peut s'inscrire (voir README).
-  "vars": { "CONTACT_NAME": "", "CONTACT_EMAIL": "", "MAIL_FROM": "" },
+  "vars": { "CONTACT_NAME": "", "CONTACT_EMAIL": "", "MAIL_FROM": "",
+    // L'application du Play Store, une fois créée (voir README). Vides, le site n'annonce aucune application.
+    "ANDROID_PACKAGE": "", "ANDROID_FINGERPRINTS": "" },
   // Les e-mails partent par Cloudflare, depuis un domaine enregistré dans son service d'envoi.
   "send_email": [{ "name": "EMAIL" }],
   // Rappels d'anniversaire : 8 h UTC, soit 9 h ou 10 h à Paris.

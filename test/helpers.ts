@@ -59,6 +59,11 @@ export async function startApp(vars: Record<string, string> = {}) {
       },
     };
   }
+  /** Une adresse hors de l'API, comme un navigateur ou Android l'ouvrirait. */
+  async function fetchPage(path: string) {
+    const response = await server.fetch(`${ORIGIN}${path}`);
+    return { status: response.status, type: response.headers.get('content-type'), text: await response.text() };
+  }
   /** Coupe et relance l'application en gardant ses données, comme après une mise à jour. */
   const restart = () => server.getWorker().evictDurableObject('Store', { name: 'principal' });
   /** Le dernier e-mail reçu à une adresse. Certains partent après la réponse : on laisse un peu de temps. */
@@ -72,7 +77,7 @@ export async function startApp(vars: Record<string, string> = {}) {
   }
   const pinFor = async (email: string) => (await mailTo(email, (mail) => /^\d{3} \d{3}/.test(mail.subject))).subject.slice(0, 7);
   const stop = async () => { await server.close(); post.close(); };
-  return { device, restart, stop, mails, mailTo, pinFor };
+  return { device, fetch: fetchPage, restart, stop, mails, mailTo, pinFor };
 }
 
 export type App = Awaited<ReturnType<typeof startApp>>;

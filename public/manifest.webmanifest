@@ -1,8 +1,11 @@
 {
+  "id": "/",
   "name": "Chut Cadeau",
   "short_name": "Chut Cadeau",
   "description": "Note tes envies, partage-les avec tes proches, et réserve leurs cadeaux en secret. Gratuit et sans publicité.",
   "lang": "fr",
+  "dir": "ltr",
+  "categories": ["lifestyle", "shopping"],
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -12,6 +15,11 @@
     { "src": "/icone-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "/icone-512.png", "sizes": "512x512", "type": "image/png" },
     { "src": "/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "screenshots": [
+    { "src": "/captures/ma-liste.png", "sizes": "1080x1920", "type": "image/png", "form_factor": "narrow", "label": "Ma liste d'idées, avec les coups de cœur" },
+    { "src": "/captures/liste-proche.png", "sizes": "1080x1920", "type": "image/png", "form_factor": "narrow", "label": "La liste d'un proche, avec un cadeau réservé en secret" },
+    { "src": "/captures/a-offrir.png", "sizes": "1080x1920", "type": "image/png", "form_factor": "narrow", "label": "Les cadeaux à offrir et les prochains anniversaires" }
   ],
   "share_target": {
     "action": "/ajouter",

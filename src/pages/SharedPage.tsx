@@ -118,6 +118,7 @@ function Free({ token, list, items }: { token: string; list: SharedList; items: 
           <form onSubmit={submit}>
             <Field label="Ton prénom" name="name" required maxLength={40} autoComplete="given-name"
               hint={`Les proches de ${list.name} sauront que c'est toi. ${list.managedBy ? `Chut devant ${list.name}.` : `${list.name} n'en saura rien.`}`} />
+            <p className="hint">En réservant, tu acceptes les <a href="/conditions" target="_blank">conditions d'utilisation</a>. La <a href="/confidentialite" target="_blank">politique de confidentialité</a> explique ce qui est gardé.</p>
             <Problem>{error}</Problem>
             <div className="actions"><button className="primary" disabled={busy}>Je l'offre</button></div>
           </form>

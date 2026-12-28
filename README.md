@@ -31,6 +31,15 @@ Tant que les réglages de l'étape 5 sont vides, la page d'accueil s'affiche mai
 6. **Le compte qui administre** : ajoute un *secret* `ADMIN_EMAIL` dans Cloudflare avec ton adresse, puis inscris-toi avec elle. Sans lui, c'est `CONTACT_EMAIL`.
 7. **Les textes légaux**, dans `src/pages/Legal.tsx` : les faire relire par un juriste, puis passer `DRAFT` à `false`.
 
+## Relier l'application Android
+
+L'application du Play Store affiche ce site. Pour qu'elle s'ouvre sans barre de navigateur, le site doit la reconnaître, dans `wrangler.jsonc` :
+
+- `ANDROID_PACKAGE` : son nom technique, choisi à la création du paquet et définitif (par exemple `fr.mondomaine.app`, sans tiret).
+- `ANDROID_FINGERPRINTS` : l'empreinte SHA-256 de la **clé de signature de l'application**, à copier dans la Play Console. Pour essayer aussi un paquet installé à la main, ajoute celle de ta clé d'envoi après une virgule.
+
+Le site répond alors sur `/.well-known/assetlinks.json`. S'il renvoie une erreur 404, un des deux réglages est vide ou mal copié.
+
 ## Signalements
 
 Chaque signalement envoie un e-mail à `ADMIN_EMAIL`, et une notification si elle est activée. Il se traite dans **Mon profil → Signalements** : retirer l'idée, supprimer le compte, ou marquer comme traité. La personne concernée reçoit une explication et peut répondre pour contester.
