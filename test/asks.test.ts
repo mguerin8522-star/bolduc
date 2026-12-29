@@ -27,6 +27,8 @@ test('une demande arrive à la bonne personne, une fois par semaine', async () =
   assert.deepEqual(await asks(lina), []);
   assert.ok((await paul.get(`/people/${marieId}`)).body.askedAt > Date.now() - 60_000);
   assert.equal((await lina.get(`/people/${marieId}`)).body.askedAt, null, 'les demandes des autres ne se voient pas');
+  const asked = async (device: Device) => (await device.home()).groups[0].members.find(({ id }: { id: string }) => id === marieId).asked;
+  assert.deepEqual([await asked(paul), await asked(lina)], [true, undefined], 'ma demande se voit dans mes groupes, pas dans ceux des autres');
   const again = await paul.post(`/people/${marieId}/ask`);
   assert.equal(again.status, 409);
   assert.match(again.body.error, /cette semaine/);

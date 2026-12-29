@@ -52,10 +52,9 @@ export function MyList({ session, adding }: { session: Session; adding: boolean 
   return (
     <>
       <Parcel paper={session.me.paper} title="Ma liste">{wanted && (wanted.length ? plural(wanted.length, 'idée') : 'Aucune idée')}</Parcel>
-      {/* Un seul encart à la fois : quelqu'un qui attend, puis la question qui ne se pose qu'une fois, puis le reste. */}
+      {/* Un seul encart à la fois : quelqu'un qui attend, puis la question qui ne se pose qu'une fois. Le reste attend sous la liste. */}
       {session.asks.length ? <Asked names={session.asks} />
-        : birthday.wanted ? <BirthdayCard me={session.me} onClose={birthday.postpone} />
-        : <><InstallCard /><NotificationsCard /></>}
+        : birthday.wanted && <BirthdayCard me={session.me} onClose={birthday.postpone} />}
       {!session.groups.length && (
         <p className="notice">Pour l'instant, personne ne voit ta liste. <Link to="/listes">Crée un groupe</Link> et invite tes proches.</p>
       )}
@@ -74,6 +73,7 @@ export function MyList({ session, adding }: { session: Session; adding: boolean 
         ))}
       </ul>
       {!!wanted?.length && <p className="hint">Le cœur signale aux autres ce qui te ferait le plus plaisir. Si quelqu'un réserve une de tes idées, rien ne s'affiche ici : la surprise reste entière.</p>}
+      {wanted && !session.asks.length && !birthday.wanted && <><InstallCard /><NotificationsCard /></>}
       {wanted && wanted.length < 3 && (
         <section>
           <h2>Besoin d'inspiration ?</h2>

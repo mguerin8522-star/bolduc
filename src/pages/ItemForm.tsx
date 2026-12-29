@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Group, MyItem, Preview } from '../../shared/types.ts';
 import { patch, post, useAction } from '../api.ts';
 import { type Draft, dropDraft, keepDraft, keptDraft } from '../drafts.ts';
-import { siteName } from '../format.ts';
+import { de, siteName } from '../format.ts';
 import { photoUrl } from '../ItemDetails.tsx';
 import { shrink } from '../photo.ts';
 import { Dialog, Field, Icon, Problem, notify, onFormSubmit } from '../ui.tsx';
@@ -111,25 +111,32 @@ export function ItemForm({ draft, forName, hint, groups, onClose }: {
     dropDraft(draft);
     onClose();
   });
-  const link = useRef(start.url);
+  const lastUrl = useRef(start.url);
+  // Le lien d'abord, car il peut remplir le reste. Sauf pour une idée déjà notée, ou une piste (« Un livre ») qui commence par un nom.
+  const linkFirst = !draft.id && !hint;
+  const title = (
+    <Field label="Idée de cadeau" name="title" required maxLength={120} defaultValue={start.title} autoComplete="off" placeholder={hint?.title} />
+  );
+  const link = (
+    <div className="field">
+      <Field label="Lien vers le produit" name="url" inputMode="url" defaultValue={start.url} autoComplete="off"
+        autoCapitalize="none" spellCheck={false} placeholder="https://" hint={`Facultatif. Colle l'adresse du produit : Chut Cadeau essaie de remplir le reste.${linkFirst ? ' Pas de lien ? Écris juste ton idée en dessous.' : ''}`}
+        onBlur={(event) => read(event.target.value)}
+        onChange={({ target }) => {
+          // Un lien collé arrive d'un bloc : on le lit aussitôt. Tapé lettre par lettre, on attend la sortie du champ.
+          if (inserted(lastUrl.current, target.value) > 6) read(target.value);
+          lastUrl.current = target.value;
+        }} />
+      <div role="status">{(reading || message) && <p className="notice">{reading ? 'Lecture de la page…' : message}</p>}</div>
+    </div>
+  );
   return (
     <Dialog title={draft.id ? "Modifier l'idée" : forName ? `Une idée pour ${forName}` : 'Ajouter une idée'} onClose={leave}>
       {kept && (
         <p className="notice">On reprend où tu en étais. <button type="button" className="link" onClick={restart}>Repartir de zéro</button></p>
       )}
       <form onSubmit={submit} ref={form} key={kept ? 'repris' : 'neuf'}>
-        <Field label="Idée de cadeau" name="title" required maxLength={120} defaultValue={start.title} autoComplete="off" placeholder={hint?.title} />
-        <div className="field">
-          <Field label="Lien vers le produit" name="url" inputMode="url" defaultValue={start.url} autoComplete="off"
-            autoCapitalize="none" spellCheck={false} placeholder="https://" hint="Facultatif. Colle l'adresse du produit : Chut Cadeau essaie de remplir le reste."
-            onBlur={(event) => read(event.target.value)}
-            onChange={({ target }) => {
-              // Un lien collé arrive d'un bloc : on le lit aussitôt. Tapé lettre par lettre, on attend la sortie du champ.
-              if (inserted(link.current, target.value) > 6) read(target.value);
-              link.current = target.value;
-            }} />
-          <div role="status">{(reading || message) && <p className="notice">{reading ? 'Lecture de la page…' : message}</p>}</div>
-        </div>
+        {linkFirst ? <>{link}{title}</> : <>{title}{link}</>}
         <PhotoField photo={photo === undefined ? draft.current : photo ?? undefined} onChange={(next) => setPhoto(next ?? (draft.current ? null : undefined))}>
           {/* Pour les idées notées avant les photos, ou quand la première lecture n'a rien donné. */}
           {draft.id && draft.url && (
@@ -152,7 +159,7 @@ export function ItemForm({ draft, forName, hint, groups, onClose }: {
               ))}
             </div>
             <p className="hint">
-              {audience ? 'Les autres groupes ne sauront pas que cette idée existe.' : forName ? `Tous les groupes qui voient la liste de ${forName}.` : 'Tous tes groupes, y compris les prochains.'}
+              {audience ? 'Les autres groupes ne sauront pas que cette idée existe.' : forName ? `Tous les groupes qui voient la liste ${de(forName)}.` : 'Tous tes groupes, y compris les prochains.'}
             </p>
           </fieldset>
         )}

@@ -1,6 +1,6 @@
 import type { Gift, Member } from '../../shared/types.ts';
 import { type Session, del, post, useAction, useApi } from '../api.ts';
-import { daysUntil, formatBirthday, formatPrice, inDays, people, plural, siteName } from '../format.ts';
+import { daysUntil, de, formatBirthday, formatPrice, inDays, people, plural, siteName } from '../format.ts';
 import { ItemDetails } from '../ItemDetails.tsx';
 import { Link } from '../router.tsx';
 import { Patch, Pending, Problem, useTitle } from '../ui.tsx';
@@ -23,6 +23,7 @@ export function Gifts({ session }: { session: Session }) {
           {given.length ? "Tu n'as plus rien à offrir pour l'instant." : "Tu n'as rien réservé."} Ouvre la liste d'un proche et choisis « Je l'offre » : le cadeau se rangera ici.
         </p>
       )}
+      {todo?.length === 0 && <Link to="/listes" className="primary">Voir les listes</Link>}
       <Recipients gifts={todo ?? []} />
       {!!given.length && (
         <details className="archive">
@@ -91,7 +92,7 @@ function formerly(gift: Gift) {
 function Notice({ gift }: { gift: Gift }) {
   const { name } = gift.person;
   if (gift.received) return <p className="notice">{name} a indiqué avoir reçu ce cadeau. Si c'est le tien, marque-le comme offert.</p>;
-  if (gift.removed) return <p className="notice">Cette idée n'est plus visible dans la liste de {name}. Vérifie avant d'acheter.</p>;
+  if (gift.removed) return <p className="notice">Cette idée n'est plus visible dans la liste {de(name)}. Vérifie avant d'acheter.</p>;
   if (gift.before) return <p className="notice">{name} a modifié cette idée depuis ta réservation. Avant : {formerly(gift)}.</p>;
   return null;
 }

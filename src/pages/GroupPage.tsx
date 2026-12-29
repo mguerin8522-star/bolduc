@@ -1,6 +1,6 @@
 import type { Member } from '../../shared/types.ts';
 import { type Session, del, patch, post, refresh, useAction } from '../api.ts';
-import { people } from '../format.ts';
+import { de, people } from '../format.ts';
 import { Link, navigate } from '../router.tsx';
 import { ConfirmButton, Field, Icon, Patch, Problem, ShareLink, notify, onFormSubmit, useTitle } from '../ui.tsx';
 
@@ -60,7 +60,7 @@ export function GroupPage({ session, id }: { session: Session; id: string }) {
                   <ConfirmButton label="Retirer" title={`Retirer ${member.name} ?`} confirm={`Retirer ${member.name}`}
                     action={async () => { await del(`/groups/${id}/members/${member.id}`); await refresh(); }}>
                     {member.managedBy
-                      ? `Ce groupe ne verra plus la liste de ${member.name}, et les réservations qu'il y a faites seront annulées.`
+                      ? `Ce groupe ne verra plus la liste ${de(member.name)}, et les réservations qu'il y a faites seront annulées.`
                       : `${member.name} ne verra plus les listes de ce groupe. Ses réservations dans ce groupe seront annulées.`}
                     {group.members.some((other) => other.managedBy?.id === member.id) && ` Les listes tenues par ${member.name} partent aussi.`}
                     {member.canInvite && ' Pense aussi à changer le lien du groupe, au cas où il aurait été copié.'}

@@ -91,7 +91,7 @@ function Navigation({ session }: { session: Session }) {
         <Tab to="/a-offrir" icon="bag" alerts={session.alerts}>À offrir</Tab>
         <span className="mobile-only"><Tab to="/profil" icon="person" alerts={session.reports} about="à traiter">Profil</Tab></span>
       </div>
-      <div className="desktop-only directory"><Lists session={session} /></div>
+      <div className="desktop-only directory"><Lists session={session} compact /></div>
       <Link to="/profil" className="row desktop-only me">
         <Patch paper={session.me.paper} name={session.me.name} />
         <span className="row-text"><strong>{session.me.name}</strong><small>Mon profil</small></span>

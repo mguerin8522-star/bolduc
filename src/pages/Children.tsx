@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Child, MyItem, PersonList } from '../../shared/types.ts';
 import { type Session, del, patch, post, refresh, useAction, useApi } from '../api.ts';
 import { BirthdayField, PaperField, birthdayFrom } from '../fields.tsx';
-import { people, plural } from '../format.ts';
+import { birthdaySoon, birthdayText, de, people, plural } from '../format.ts';
 import { Link, navigate } from '../router.tsx';
 import { useSorted } from '../sort.tsx';
 import { ConfirmButton, Dialog, Field, Icon, Patch, Pending, Problem, notify, onFormSubmit } from '../ui.tsx';
@@ -25,6 +25,7 @@ export function Children({ session: { children, groups } }: { session: Session }
                 <strong>{child.name}</strong>
                 <small>{child.ideas ? plural(child.ideas, 'idée') : "Pas encore d'idée"}, {child.groups.length
                   ? `visible dans ${people(groups.filter((group) => child.groups.includes(group.id)).map((group) => group.name), 0)}` : 'visible par toi seul'}</small>
+                {child.birthday && <small className={birthdaySoon(child.birthday) ? 'soon' : undefined}>Anniversaire {birthdayText(child.birthday)}</small>}
                 {!!child.asks.length && <small className="soon">{people(child.asks, 0)} {child.asks.length > 1 ? 'attendent' : 'attend'} des idées</small>}
               </span>
             </Link>
@@ -51,7 +52,7 @@ function ChildForm({ child, groups, onClose }: { child?: Child; groups: Session[
     if (!child) navigate(`/listes/${id}`);
   });
   return (
-    <Dialog title={child ? `Liste de ${child.name}` : 'Liste pour un enfant'} onClose={onClose}>
+    <Dialog title={child ? `Liste ${de(child.name)}` : 'Liste pour un enfant'} onClose={onClose}>
       {!child && <p>Pour un enfant, ou un proche qui n'utilise pas Chut Cadeau. Pas de compte ni de code : c'est toi qui la remplis.</p>}
       <form onSubmit={submit}>
         <Field label="Prénom" name="name" required maxLength={40} defaultValue={child?.name} autoComplete="off" />
@@ -112,8 +113,8 @@ export function ManagedList({ session, person }: { session: Session; person: Per
         })}
       </ul>
       <Received items={own?.filter((item) => item.received) ?? []} />
-      <ConfirmButton label="Supprimer cette liste" title={`Supprimer la liste de ${child.name} ?`} confirm="Supprimer la liste"
-        action={async () => { await del(`/children/${child.id}`); navigate('/listes'); await refresh(); notify(`La liste de ${child.name} est supprimée.`); }}>
+      <ConfirmButton label="Supprimer cette liste" title={`Supprimer la liste ${de(child.name)} ?`} confirm="Supprimer la liste"
+        action={async () => { await del(`/children/${child.id}`); navigate('/listes'); await refresh(); notify(`La liste ${de(child.name)} est supprimée.`); }}>
         Ses idées et les réservations qui vont avec seront effacées pour de bon.
       </ConfirmButton>
       {draft && <ItemForm draft={draft} forName={child.name} groups={groups} onClose={() => setDraft(null)} />}
