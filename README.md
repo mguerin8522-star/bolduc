@@ -26,7 +26,7 @@ Tant que les réglages de l'étape 5 sont vides, la page d'accueil s'affiche mai
 1. **Un nom de domaine**, ajouté à Cloudflare.
 2. **L'offre payante de Cloudflare** (Workers Paid) : elle permet d'envoyer des e-mails à tout le monde et de protéger les mots de passe comme il faut.
 3. **L'envoi d'e-mails** : dans Cloudflare, active le service d'envoi pour ce domaine.
-4. **Une application à part** : dans **Workers & Pages**, crée une application à partir de ce dépôt, nommée `chut-cadeau`, avec `public` comme branche de production. Relie-lui le domaine.
+4. **Une application à part** : dans **Workers & Pages**, crée une application à partir de ce dépôt, nommée `chut-cadeau`, avec `public` comme branche de production. Relie-lui le domaine. Sa commande de déploiement, `test "$WORKERS_CI_BRANCH" = public && npx wrangler deploy`, refuse toute autre branche : garde-la telle quelle.
 5. **Les réglages**, dans `wrangler.jsonc` : `CONTACT_NAME` et `CONTACT_EMAIL` (affichés dans les textes légaux) et `MAIL_FROM` (l'adresse qui envoie, par exemple `bonjour@ton-domaine.fr`).
 6. **Le compte qui administre** : ajoute un *secret* `ADMIN_EMAIL` dans Cloudflare avec ton adresse, puis inscris-toi avec elle. Sans lui, c'est `CONTACT_EMAIL`.
 7. **Les textes légaux**, dans `src/pages/Legal.tsx` : les faire relire par un juriste, puis passer `DRAFT` à `false`.
