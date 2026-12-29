@@ -1,6 +1,6 @@
 import type { Group, MyItem, PersonList } from '../../shared/types.ts';
 import { del, patch, post, preview, refresh, useAction } from '../api.ts';
-import { people } from '../format.ts';
+import { de, people } from '../format.ts';
 import { ItemDetails } from '../ItemDetails.tsx';
 import { Icon, Problem, notify } from '../ui.tsx';
 
@@ -83,7 +83,7 @@ export function Asked({ names, child }: { names: string[]; child?: { id: string;
   return (
     <aside className="callout" aria-labelledby="demande">
       <div className="dialog-head">
-        <h2 id="demande">{people(names, 0)} {names.length > 1 ? 'aimeraient' : 'aimerait'} des idées pour {child ? `la liste de ${child.name}` : 'ta liste'}</h2>
+        <h2 id="demande">{people(names, 0)} {names.length > 1 ? 'aimeraient' : 'aimerait'} des idées pour {child ? `la liste ${de(child.name)}` : 'ta liste'}</h2>
         <button type="button" className="quiet square" aria-label="Fermer la demande" disabled={busy} onClick={() => void run(() => post('/asks/close', { pour: child?.id }))}><Icon name="close" /></button>
       </div>
       <p>Note ce qui {child ? 'lui' : 'te'} ferait plaisir, même en deux mots. Chut Cadeau préviendra {people(names, 0)}.</p>

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { type Blocked, type PersonList, REPORT_REASONS, type Report } from '../../shared/types.ts';
 import { del, post, refresh, useAction, useApi } from '../api.ts';
-import { formatDay, siteName } from '../format.ts';
+import { de, formatDay, siteName } from '../format.ts';
 import { navigate } from '../router.tsx';
 import { ConfirmButton, Dialog, Patch, Pending, Problem, notify, onFormSubmit } from '../ui.tsx';
 
@@ -52,7 +52,7 @@ function SafetyDialog({ person: { id, name: listName, managedBy, items, isAdmin 
           <div className="field">
             <label htmlFor="signaler-idee">À propos de</label>
             <select id="signaler-idee" name="itemId">
-              <option value="">{managedBy ? `La liste de ${listName} en général` : `${name} ou sa liste en général`}</option>
+              <option value="">{managedBy ? `La liste ${de(listName)} en général` : `${name} ou sa liste en général`}</option>
               {items.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
             </select>
           </div>
@@ -66,7 +66,7 @@ function SafetyDialog({ person: { id, name: listName, managedBy, items, isAdmin 
       </form>
       <section>
         <h3>Bloquer</h3>
-        <p className="hint">Vos listes deviennent invisibles l'une pour l'autre{managedBy && ` (celle de ${listName} aussi)`}, et les réservations entre vous sont annulées. {name} ne reçoit aucun message. Tu peux revenir en arrière dans ton profil.</p>
+        <p className="hint">Vos listes deviennent invisibles l'une pour l'autre{managedBy && ` (celle ${de(listName)} aussi)`}, et les réservations entre vous sont annulées. {name} ne reçoit aucun message. Tu peux revenir en arrière dans ton profil.</p>
         <Problem>{block.error}</Problem>
         <div className="actions"><button type="button" className="plain danger" disabled={block.busy} onClick={() => void cut()}>Bloquer {name}</button></div>
       </section>
@@ -123,12 +123,12 @@ export function Reports() {
               {item?.present && (
                 <ConfirmButton label="Retirer l'idée" title="Retirer cette idée ?" confirm="Retirer l'idée"
                   action={async () => { await post(`/accounts/reports/${id}/remove-item`); await refresh(); }}>
-                  Elle disparaîtra pour de bon de la liste de {person.name}. Un e-mail expliquera pourquoi, et comment contester.
+                  Elle disparaîtra pour de bon de la liste {de(person.name)}. Un e-mail expliquera pourquoi, et comment contester.
                 </ConfirmButton>
               )}
-              <ConfirmButton label="Supprimer le compte" title={`Supprimer le compte de ${person.manager ?? person.name} ?`} confirm="Supprimer le compte"
+              <ConfirmButton label="Supprimer le compte" title={`Supprimer le compte ${de(person.manager ?? person.name)} ?`} confirm="Supprimer le compte"
                 action={async () => { await post(`/accounts/reports/${id}/remove-account`); await refresh(); }}>
-                {person.manager ? `${person.manager} tient la liste de ${person.name} : tout son compte sera effacé, avec toutes ses listes.` : 'Sa liste et ses réservations seront effacées pour de bon.'} Un e-mail expliquera pourquoi, et comment contester.
+                {person.manager ? `${person.manager} tient la liste ${de(person.name)} : tout son compte sera effacé, avec toutes ses listes.` : 'Sa liste et ses réservations seront effacées pour de bon.'} Un e-mail expliquera pourquoi, et comment contester.
               </ConfirmButton>
             </div>
           </li>

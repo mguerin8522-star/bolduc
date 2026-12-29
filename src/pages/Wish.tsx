@@ -3,7 +3,7 @@ import type { PersonList, ReservableItem, Reservation } from '../../shared/types
 import { type Session, del, post, preview, useAction } from '../api.ts';
 import { people } from '../format.ts';
 import { ItemDetails } from '../ItemDetails.tsx';
-import { Problem } from '../ui.tsx';
+import { Problem, notify } from '../ui.tsx';
 
 /** Qui offre, en quelques mots. */
 function status({ mine, shared, given, by, others, hidden }: Reservation) {
@@ -38,6 +38,10 @@ export function Wish({ item, personId, me, mine, about, children }: {
     return run(() => post(path, { shared: joining }), show(reservation ? { ...reservation, mine: true, by: me } : alone));
   }
 
+  async function share() {
+    if (await run(() => post(path, { shared: true }), show({ ...alone, shared: true }))) notify('Tu participes. Les autres peuvent maintenant te rejoindre sur ce cadeau.');
+  }
+
   const wrapping = reservation ? `wrapped paper paper-${reservation.by?.paper ?? 'plain'}` : '';
   return (
     <li className={`item-shell ${wrapping}`}>
@@ -56,7 +60,7 @@ export function Wish({ item, personId, me, mine, about, children }: {
             </button>
           )}
           {!reservation?.given && (!reservation || (reservation.mine && !reservation.shared)) && (
-            <button type="button" className="quiet" aria-disabled={busy} onClick={() => void run(() => post(path, { shared: true }), show({ ...alone, shared: true }))}
+            <button type="button" className="quiet" aria-disabled={busy} onClick={() => void share()}
               aria-label={`Offrir à plusieurs : ${item.title}`}>
               À plusieurs
             </button>

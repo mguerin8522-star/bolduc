@@ -771,7 +771,7 @@ export function createApi(storage: DurableObjectStorage, { admin, contact = null
         // Toujours nommé, pour que chacun sache qui est dans le groupe, mais sans rien de sa liste.
         if (member.id !== personId && !shareGroup(personId, member.id)) return { ...member, birthday: null, ideas: 0, free: 0, apart: true };
         // Jamais le nombre d'idées réservées sur sa propre ligne : la surprise serait éventée.
-        return member.id === personId ? member : { ...member, free: member.ideas - taken };
+        return member.id === personId ? member : { ...member, free: member.ideas - taken, ...(recentAsk(personId, member.id) ? { asked: true as const } : {}) };
       }),
     }));
   }

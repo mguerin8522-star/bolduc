@@ -41,6 +41,8 @@ export type Member = {
   managedBy?: { id: string; name: string };
   /** Idées encore libres. Absent pour soi-même : ce serait dévoiler des surprises. */
   free?: number;
+  /** Je lui ai demandé des idées il y a moins d'une semaine. */
+  asked?: true;
 };
 
 export type Group = {

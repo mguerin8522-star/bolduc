@@ -10,10 +10,10 @@ Des listes de cadeaux entre proches, ouvertes à tout le monde. Chacun note ses 
 - **À plusieurs** ouvre un cadeau aux autres, qui choisissent **Je participe**.
 - Si une idée réservée est modifiée ou retirée, la personne qui l'offre le voit dans **À offrir**.
 - Une fois donné, on marque le cadeau **Offert** ; la personne qui l'a eu le marque **Reçu**. Aucun des deux ne dévoile une réservation.
-- **Demander des idées** prévient un proche dans l'application, une fois par semaine au plus. Il reçoit aussi une notification s'il l'a acceptée sur son appareil. Dès qu'il ajoute une idée, ceux qui l'attendaient sont prévenus à leur tour.
+- **Demander des idées** prévient un proche dans l'application, une fois par semaine au plus. Il reçoit aussi une notification s'il l'a acceptée sur son appareil. Tant qu'une liste est vide, on peut le faire directement depuis **Les listes**. Dès qu'il ajoute une idée, ceux qui l'attendaient sont prévenus à leur tour.
 - Plusieurs groupes possibles (famille, belle-famille, amis). Chacun garde une seule liste, visible dans tous ses groupes ; pour chaque idée, on peut choisir ceux qui la voient.
 - **Liste pour un enfant** (ou un proche sans compte) : un parent la remplit, choisit qui la voit, et sait qui offre quoi.
-- Les **prochains anniversaires** s'affichent dans **À offrir**, avec un rappel 2 semaines puis 3 jours avant pour ceux qui l'acceptent. La date est demandée une fois, sans obligation, puis se change dans **Mon profil**.
+- Les **prochains anniversaires** s'affichent dans **À offrir**, avec un rappel 2 semaines puis 3 jours avant pour ceux qui l'acceptent. La date se voit aussi sur la liste de chacun ; si elle manque, on peut la demander par message. Elle est proposée une fois, sans obligation, puis se change dans **Mon profil**.
 - **Lien de ma liste** : l'ouvrir et y réserver ne demande pas de compte, juste un prénom. La personne concernée ne voit rien, même par ce lien si elle est connectée.
 - **Tirage au sort** dans un groupe, avec budget et exclusions. Chacun ne voit que son résultat, y compris la personne qui l'a lancé.
 - Un compte s'ouvre avec une adresse e-mail, confirmée par un code à 6 chiffres. Un mot de passe oublié se change de la même façon, sans l'aide de personne.

@@ -19,6 +19,12 @@ export function people(names: string[], hidden: number, link: 'et' | 'ou' = 'et'
   return new Intl.ListFormat('fr-FR', { type: link === 'et' ? 'conjunction' : 'disjunction' }).format(all);
 }
 
+/** « d'Océane », « de Yasmine », « d'Yves », « d'Hélène » */
+export const de = (name: string) => {
+  const start = name.normalize('NFD').replace(/\p{M}/gu, '');
+  return /^([aeiouœæ]|y[^aeiouy]|h([eiuy]|on|or))/i.test(start) ? `d'${name}` : `de ${name}`;
+};
+
 /** Le nom du site suffit pour savoir où mène un lien. */
 export const siteName = (url: string) => new URL(url).hostname.replace(/^www\./, '');
 
@@ -39,6 +45,12 @@ export const formatBirthday = (birthday: string) => {
 };
 
 export const inDays = (days: number) => (days === 0 ? "aujourd'hui" : days === 1 ? 'demain' : `dans ${days} jours`);
+
+/** « le 13 janvier », avec le compte à rebours à l'approche de la date */
+export function birthdayText(birthday: string) {
+  const soon = birthdaySoon(birthday);
+  return `le ${formatBirthday(birthday)}${soon ? `, ${soon}` : ''}`;
+}
 
 /** Uniquement à l'approche de la date. */
 export function birthdaySoon(birthday: string | null) {

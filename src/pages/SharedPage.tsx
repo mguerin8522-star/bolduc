@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { About, Item, SharedList, SharedState } from '../../shared/types.ts';
 import { del, post, refresh, useAction, useApi } from '../api.ts';
-import { plural } from '../format.ts';
+import { de, plural } from '../format.ts';
 import { ItemDetails } from '../ItemDetails.tsx';
 import { Link, navigate } from '../router.tsx';
 import { useSorted } from '../sort.tsx';
@@ -11,7 +11,7 @@ import { LegalLinks } from './Legal.tsx';
 /** Une liste ouverte par son lien, sans compte. */
 export function SharedPage({ token }: { token: string }) {
   const { data: list, error } = useApi<SharedList>(`/shared/${token}`);
-  useTitle(list ? `Liste de ${list.name}` : 'Liste de cadeaux');
+  useTitle(list ? `Liste ${de(list.name)}` : 'Liste de cadeaux');
   return (
     <main className="legal shared">
       <p className="brand"><Link to="/">Chut Cadeau</Link></p>
@@ -67,7 +67,7 @@ function AddList({ token, name }: { token: string; name: string }) {
   });
   return (
     <aside className="callout">
-      <p>Ajoute la liste de {name} aux tiennes pour voir ce qui est libre, réserver, et la retrouver facilement.</p>
+      <p>Ajoute la liste {de(name)} aux tiennes pour voir ce qui est libre, réserver, et la retrouver facilement.</p>
       <Problem>{error}</Problem>
       <div className="actions"><button type="button" className="primary" disabled={busy} onClick={() => void add()}>Ajouter à mes listes</button></div>
     </aside>
@@ -117,7 +117,7 @@ function Free({ token, list, items }: { token: string; list: SharedList; items: 
         <Dialog title={`Offrir « ${chosen.title} »`} onClose={() => setChosen(null)}>
           <form onSubmit={submit}>
             <Field label="Ton prénom" name="name" required maxLength={40} autoComplete="given-name"
-              hint={`Les proches de ${list.name} sauront que c'est toi. ${list.managedBy ? `Chut devant ${list.name}.` : `${list.name} n'en saura rien.`}`} />
+              hint={`Les proches ${de(list.name)} sauront que c'est toi. ${list.managedBy ? `Chut devant ${list.name}.` : `${list.name} n'en saura rien.`}`} />
             <p className="hint">En réservant, tu acceptes les <a href="/conditions" target="_blank">conditions d'utilisation</a>. La <a href="/confidentialite" target="_blank">politique de confidentialité</a> explique ce qui est gardé.</p>
             <Problem>{error}</Problem>
             <div className="actions"><button className="primary" disabled={busy}>Je l'offre</button></div>
@@ -132,6 +132,6 @@ function Free({ token, list, items }: { token: string; list: SharedList; items: 
 function Contact({ name }: { name: string }) {
   const { data: about } = useApi<About>('/about');
   if (!about?.contact) return null;
-  const mail = `mailto:${about.contact.email}?subject=${encodeURIComponent('Signaler une liste Chut Cadeau')}&body=${encodeURIComponent(`Liste de ${name} : ${location.href}\n\nCe qui pose problème : `)}`;
+  const mail = `mailto:${about.contact.email}?subject=${encodeURIComponent('Signaler une liste Chut Cadeau')}&body=${encodeURIComponent(`Liste ${de(name)} : ${location.href}\n\nCe qui pose problème : `)}`;
   return <a href={mail} className="hint discreet">Signaler cette liste</a>;
 }

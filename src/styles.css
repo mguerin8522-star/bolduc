@@ -104,6 +104,7 @@ button:disabled { opacity: 0.55; cursor: default; }
   min-height: 2.75rem; padding: 0.5rem 1.125rem; border-radius: 10px; font-weight: 600;
 }
 .primary { background: var(--ink); color: var(--bg); }
+a.primary { justify-self: start; text-decoration: none; }
 .primary:hover:enabled { background: color-mix(in srgb, var(--ink) 86%, var(--bg)); }
 .plain { box-shadow: inset 0 0 0 1.5px var(--line); background: var(--card); }
 .plain:hover:enabled, .quiet:hover:enabled { background: var(--hover); }
@@ -223,6 +224,9 @@ fieldset > .check { display: flex; font-weight: 500; }
 .row-text strong { font-weight: 600; overflow-wrap: anywhere; }
 .row-text small { font-size: 0.875rem; color: var(--mute); }
 .row-text .soon { color: var(--ink); font-weight: 600; }
+.row-with-action { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.row-with-action > .row { flex: 1; min-width: 0; }
+.ask-button { flex: none; font-size: 0.9375rem; }
 .row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 1.5rem; }
 a.row { padding-inline: 0.625rem; margin-inline: -0.625rem; border-radius: 12px; }
 a.row:hover, a.row[aria-current] { background: var(--hover); }
@@ -240,7 +244,7 @@ a.row:hover, a.row[aria-current] { background: var(--hover); }
 main { display: grid; gap: 1.25rem; align-content: start; }
 main section { display: grid; gap: 0.875rem; justify-items: start; }
 main section > * { max-width: 100%; }
-main section > :is(ul, form, .share, .group-head, .row, p) { width: 100%; }
+main section > :is(ul, form, .share, .group-head, .row, .row-with-action, p) { width: 100%; }
 main section:not(.group, .recipient) { padding-top: 1.25rem; border-top: 1px solid var(--line); }
 main .group { background: var(--card); border-radius: 14px; padding: 1rem 1.125rem 0.625rem; gap: 0; }
 main > .quiet { justify-self: start; }
@@ -368,7 +372,7 @@ a.primary, a.plain { text-decoration: none; }
   .tab { display: flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; padding: 0.5rem 0.625rem; font-size: 1rem; }
   .badge { position: static; margin-left: auto; }
   .tab:hover, .tab[aria-current] { background: var(--hover); color: var(--ink); }
-  .directory { gap: 1.5rem; align-content: start; overflow-y: auto; padding: 1.25rem 0.625rem 0.5rem; border-top: 1px solid var(--line); }
+  .directory { gap: 1.5rem; align-content: start; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; padding: 1.25rem 0.625rem 0.5rem; border-top: 1px solid var(--line); }
   .directory h2 { font-size: 1rem; }
   .directory > .quiet { justify-self: start; }
   .directory .patch { width: 2.5rem; height: 2.5rem; }
@@ -386,6 +390,13 @@ a.primary, a.plain { text-decoration: none; }
 
   dialog { width: 32rem; margin: auto; border-radius: 16px; padding: 1.5rem; }
   .toaster { inset: auto 2rem 2rem 21rem; }
+}
+
+/* Fenêtre basse : plus de place pour les listes dans la colonne de gauche. */
+@media (min-width: 60rem) and (max-height: 45rem) {
+  .navigation { padding-block: 1rem 0.5rem; gap: 0.625rem; }
+  .directory { gap: 0.875rem; padding-top: 0.75rem; }
+  .directory .row { min-height: 3rem; padding-block: 0.25rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
