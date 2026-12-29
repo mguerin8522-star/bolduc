@@ -308,7 +308,7 @@ dialog::backdrop { background: rgb(16 23 42 / 0.55); }
 .patches .patch { width: 2.25rem; height: 2.25rem; }
 .patches .patch > span { width: 1.375rem; height: 1.375rem; font-size: 0.8125rem; }
 .steps { display: flex; justify-content: center; }
-.steps button { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; }
+.steps button { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; }
 .steps button::before { content: ''; width: 0.625rem; height: 0.625rem; border-radius: 1rem; background: color-mix(in srgb, var(--mute) 55%, var(--bg)); }
 .steps [aria-current]::before { width: 1.5rem; background: var(--ink); }
 .discover-link { justify-self: start; display: inline-flex; align-items: center; min-height: 2.75rem; font-weight: 600; }
@@ -352,6 +352,28 @@ a.primary, a.plain { text-decoration: none; }
 .questions .archive p { padding: 0 0 0.75rem 1.25rem; color: var(--mute); }
 .last { justify-items: start; }
 .landing > footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+
+/* --- Au doigt ------------------------------------------------------------------ */
+
+/* Zone à toucher plus grande que le texte, sans décaler ce qui l'entoure. */
+.item-facts a, .group-head a, .brand a { padding-block: 0.625rem; margin-block: -0.625rem; }
+.group-head a { padding-inline: 0.75rem; margin-inline: -0.75rem; }
+.brand a { display: inline-block; }
+a, button, summary, label, select { touch-action: manipulation; }
+
+@media (max-width: 30rem) {
+  .landing :is(.hero, .last) .actions { width: 100%; }
+  .landing :is(.hero, .last) a.primary { width: 100%; min-height: 3rem; }
+}
+
+/* Téléphone à l'horizontale : rien sous l'encoche. */
+@media (max-width: 59.99rem) {
+  .landing, .legal, .cover, .shell > main, dialog {
+    padding-left: max(1.125rem, env(safe-area-inset-left));
+    padding-right: max(1.125rem, env(safe-area-inset-right));
+  }
+  .navigation { padding-right: max(0.5rem, env(safe-area-inset-right)); }
+}
 
 /* --- Ordinateur --------------------------------------------------------------------- */
 
